@@ -96,7 +96,7 @@ class Fixture:
         self.gate.set()
 
     async def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None,
-                      said="", draft="", live=False, pace=1.0):
+                      said="", draft="", live=False, pace=1.0, clean=None):
         self.calls.append((src, dst))
         self.contexts.append(context)
         self.synthesis.append(synthesize)
@@ -379,7 +379,7 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         me, guest = await self.pair()
         replies = {True: ["One.", "Two."], False: ["Three."]}
         seen = []
-        async def process(pcm, src, dst, synthesize, context, cancelled, said, draft, live, pace):
+        async def process(pcm, src, dst, synthesize, context, cancelled, said, draft, live, pace, clean):
             seen.append((live, said, draft))
             text = replies[live].pop(0) if replies[live] else ""
             return Translation("heard", text, b"voice" if text else b"", 0.1, True, "next")

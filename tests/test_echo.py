@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from engine.echo import FRAME, Guard
+from engine.echo import FRAME, Guard, unspoken
 from engine.speech import voiced
 
 rng = np.random.default_rng(2)
@@ -67,6 +67,13 @@ class TestEcho(unittest.TestCase):
         self.assertFalse(guard.unsure("me", 99.5, now=101))     # Was already talking
         self.assertFalse(guard.unsure("guest", 100.5, now=101))
         self.assertFalse(guard.unsure("me", 100.5, now=105))
+
+    def test_own_words(self):
+        played = "I can't come home tomorrow. I've got work. I'll come on Saturday."
+        self.assertEqual(unspoken("I can't come home tomorrow, I got work", played), "")
+        self.assertEqual(unspoken("Okay, see you on Sunday then", played), "Okay, see you on Sunday then")
+        self.assertEqual(unspoken("Yes please. I'll come on Saturday.", played), "Yes please.")
+        self.assertEqual(unspoken("നാളെ വരാൻ പറ്റില്ല", "നാളെ വരാൻ പറ്റില്ല. ജോലി ഉണ്ട്."), "")
 
     def test_breath_is_not_a_word(self):
         breath = rng.normal(0, 1, 16000) * np.hanning(16000) * 0.03

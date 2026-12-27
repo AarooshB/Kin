@@ -361,9 +361,11 @@ class Room:
         self.expire_turns()
         # Speak a little faster while the listener is behind.
         behind = other.playing - time.monotonic() if other else 0
+        began = peer.began() if live else time.monotonic() - len(audio) / 32000 - 0.3
         result = await self.worker.process(
             audio, *self.languages(role), not (other and other.original), tuple(self.history),
             lambda: self.closed or peer.generation != generation or outdated(),
+            clean=lambda heard: self.guard.own_words(role, heard, began),
             said=" ".join(turn.said), draft=turn.draft, live=live,
             pace=1.0 if behind < 1 else 0.88 if behind < 3 else 0.78)
         if peer.generation != generation:
@@ -410,7 +412,7 @@ class Room:
             other.output_state = "sent"
             start = max(other.playing, time.monotonic())
             other.playing = start + len(audio) / 44100
-            self.guard.played(role, start, audio)
+            self.guard.played(role, start, audio, text)
             await other.event("translation", source=src, language=dst, text=text, turn=turn)
             await other.sound(b"s", audio)
 

@@ -238,9 +238,10 @@ class Interpreter:
         return result.text.strip()
 
     def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None,
-                said="", draft="", live=False, pace=1.0):
+                said="", draft="", live=False, pace=1.0, clean=None):
         """Interpret one turn, or with `live` the part of it heard so far.
 
+        `clean` takes Kin's own voice out of what was heard.
         `said` was already passed on and is not repeated. While someone is still
         talking only finished thoughts are returned. In Malayalam and Hindi the
         word that turns a sentence into its opposite comes last, so a thought
@@ -253,6 +254,8 @@ class Interpreter:
         if live and not self.meaning:
             return result()
         heard = "" if stopped() else self.recognize(pcm, src)
+        if clean and heard:
+            heard = clean(heard)
         if stopped() or not heard or (live and len(heard.split()) < 3):
             return result(heard)
         # The words are often complete before the pause that ends them. The
@@ -265,6 +268,9 @@ class Interpreter:
             if stopped():
                 return result(heard)
             self.latest = question, text
+        # With next to nothing to go on the model can recite the conversation.
+        if len(text) > 3 * len(heard) + 40:
+            text = ""
         thoughts = sentences(text)
         if said:
             earlier = sentences(said) + [old for turn in context or () for old in sentences(turn.text(dst))]
