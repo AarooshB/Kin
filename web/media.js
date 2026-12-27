@@ -1,3 +1,5 @@
+import {Encoder, decode} from './codec.js';
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 function join(...arrays) {
@@ -19,12 +21,22 @@ export function invite(url) {
 }
 
 // A separate session for each speaker. Only the Mac and this link have the key.
+// With `resilient`, a dropped connection is reopened on its own and the last few
+// seconds of speech are sent once it is back.
 export class Channel {
-  constructor(url, event, onEnd) {
+  constructor(url, event, onEnd, resilient = false) {
     this.url = new URL(url);
     this.event = event;
     this.onEnd = onEnd;
     this.outgoing = this.incoming = Promise.resolve();
+    this.rtt = this.failures = this.occupied = 0;
+    this.link = 'good';
+    if (resilient) {
+      this.device = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2,'0')).join('');
+      this.encoder = new Encoder();
+      this.held = [];
+      this.pulse = setInterval(() => this.check(), 1000);
+    }
   }
   async open() {
     const {role, lang, key} = invite(this.url);
@@ -32,31 +44,87 @@ export class Channel {
     this.otherLanguage = role === 'me' ? lang : 'en';
     this.key = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt', 'decrypt']);
     if (this.closed) return;
-    const endpoint = new URL('/stream/' + role, this.url);
-    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = this.ws = new WebSocket(endpoint);
+    this.endpoint = new URL('/stream/' + role, this.url);
+    this.endpoint.protocol = this.endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+    this.connect();
+  }
+  connect() {
+    clearTimeout(this.retry);
+    this.retry = null;
+    this.challenge = this.caption = null;
+    this.joined = false;
+    this.heard = performance.now();
+    const ws = this.ws = new WebSocket(this.endpoint);
     ws.binaryType = 'arraybuffer';
-    ws.onclose = e => { if (!this.closed) this.onEnd(e.code); };
+    ws.onclose = e => { if (ws === this.ws) this.dropped(e.code); };
     ws.onmessage = ({data}) => {
-      this.incoming = this.incoming.then(() => this.receive(data)).catch(() => this.fail());
+      if (ws !== this.ws) return;
+      this.heard = performance.now();
+      this.incoming = this.incoming.then(() => this.receive(data,ws)).catch(() => this.fail());
     };
   }
-  async receive(data) {
+  dropped(code) {
     if (this.closed) return;
+    // Another device may be a connection of ours that the Mac has yet to notice.
+    this.occupied = code === 4001 ? this.occupied + 1 : 0;
+    const lasting = [4000,4003].includes(code) || this.occupied > 4;
+    if (!this.device || lasting || !this.member && code !== 4001) return this.end(code);
+    this.lostAt ||= performance.now();
+    if (performance.now() - this.lostAt > 120000) return this.end(1006);
+    this.ws = null;
+    this.challenge = null;
+    if (this.member) this.setLink('lost');
+    const delay = code === 4001 ? 2000 : Math.min(4000, 250 * 2 ** this.failures++);
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => this.connect(), delay);
+  }
+  // Reopen now, for example when the phone wakes up or changes network.
+  wake() {
+    if (this.closed || !this.member) return;
+    if (!this.ws) this.connect();
+    else if (performance.now() - this.heard > 3000) this.abandon();
+  }
+  abandon() {
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    this.dropped(1006);
+  }
+  check() {
+    if (this.closed || !this.ws) return;
+    const silent = performance.now() - this.heard;
+    if (this.member && silent > 7000) return this.abandon();
+    if (!this.joined) return;
+    if ((this.beat = !this.beat)) this.send('p', encoder.encode(String(Math.round(performance.now()) % 1e9)));
+    this.setLink(silent > 3500 || this.rtt > 900 ? 'weak' : 'good');
+    const pace = this.link === 'weak' ? 2 : this.rtt > 400 ? 1 : 0;
+    if (pace !== this.pace) this.send('q' + (this.pace = pace));
+  }
+  setLink(link) {
+    if (link === this.link) return;
+    this.link = link;
+    this.event({type:'link', link});
+  }
+  async receive(data, ws) {
+    if (this.closed || ws !== this.ws) return;
     if (!this.challenge) {
       this.challenge = data;
-      this.send('join');
+      this.send(this.device ? 'join:' + this.device : 'join');
       return;
     }
     const packet = new Uint8Array(await crypto.subtle.decrypt({
       name:'AES-GCM', iv:data.slice(0,12), additionalData:join(encoder.encode('out'), this.challenge)
     }, this.key, data.slice(12)));
-    if (this.closed) return;
+    if (this.closed || ws !== this.ws) return;
     const type = String.fromCharCode(packet[0]);
     const bytes = packet.slice(1);
+    if (type === 'p') {
+      const trip = Math.round(performance.now()) % 1e9 - Number(decoder.decode(bytes));
+      if (trip >= 0) this.rtt = this.rtt ? this.rtt * 0.6 + trip * 0.4 : trip;
+    }
     if (type === 'j') {
       const message = JSON.parse(decoder.decode(bytes));
-      if (message.type === 'joined' && message.language !== this.language) return this.fail();
+      if (message.type === 'joined' && message.language !== this.language) return this.end(4003);
       if (message.type === 'left' || message.type === 'listening') this.caption = null;
       if (message.type === 'subtitle' && (this.language !== 'en' ||
           message.language !== 'en' || message.source !== this.otherLanguage)) return;
@@ -66,35 +134,65 @@ export class Channel {
           ? message.text : null;
         return;
       }
+      if (message.type === 'joined') {
+        this.joined = this.member = true;
+        this.failures = this.occupied = this.lostAt = this.rtt = this.pace = 0;
+        this.setLink('good');
+      }
       this.event(message);
+      if (message.type === 'joined' && this.held) {
+        for (const frame of this.held.splice(0)) this.send('a',frame);
+      }
     }
-    if (type === 's' && this.caption) {
-      this.event({type:'sound', samples:new Int16Array(bytes.buffer), text:this.caption});
+    if ((type === 's' || type === 'S') && this.caption) {
+      const samples = type === 'S' ? decode(bytes) : new Int16Array(bytes.buffer);
+      this.event({type:'sound', samples, text:this.caption});
       this.caption = null;
     }
+    if (type === 'R' && this.language === 'en') this.event({type:'original',samples:decode(bytes)});
     if (type === 'r' && this.language === 'en' && bytes.length && bytes.length % 2 === 0)
       this.event({type:'original',samples:new Int16Array(bytes.buffer)});
     if (type === 'v') this.event({type:'video', bytes});
   }
   send(type, data = new Uint8Array()) {
-    if (!this.challenge || this.closed) return;
-    if (type === 'v' && this.ws.bufferedAmount > 48000) return;
-    if (this.ws.bufferedAmount > 250000) return this.fail();
+    if (this.closed) return;
+    if (type === 'a' && this.device && this.member && !this.joined) {
+      // Keep up to six seconds of speech from the gap.
+      this.held.push(data);
+      if (this.held.length > 100) this.held.shift();
+      return;
+    }
+    const ws = this.ws, challenge = this.challenge;
+    if (!challenge || !ws) return;
+    if (type === 'v' && ws.bufferedAmount > 16000) return;
+    if (ws.bufferedAmount > 250000) return this.fail();
+    if (type === 'a' && this.device) {
+      type = 'A';
+      data = this.encoder.encode(new Int16Array(data));
+    }
     this.outgoing = this.outgoing.then(async () => {
-      if (this.closed || this.ws.readyState !== WebSocket.OPEN) return;
+      if (this.closed || ws !== this.ws || ws.readyState !== WebSocket.OPEN) return;
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const payload = await crypto.subtle.encrypt({
-        name:'AES-GCM', iv, additionalData:join(encoder.encode('in'), this.challenge)
+        name:'AES-GCM', iv, additionalData:join(encoder.encode('in'), challenge)
       }, this.key, join(encoder.encode(type), data));
-      if (!this.closed && this.ws.readyState === WebSocket.OPEN) this.ws.send(join(iv, payload));
+      if (!this.closed && ws === this.ws && ws.readyState === WebSocket.OPEN) ws.send(join(iv, payload));
     }).catch(() => this.fail());
   }
   fail() {
-    if (!this.closed) this.onEnd(1006);
+    if (this.closed) return;
+    if (this.device && this.member) this.abandon();
+    else this.end(1006);
+  }
+  end(code) {
+    if (this.closed) return;
     this.close();
+    this.onEnd(code);
   }
   close() {
     this.closed = true;
+    clearInterval(this.pulse);
+    clearTimeout(this.retry);
     this.ws?.close();
   }
 }
@@ -187,7 +285,8 @@ export class MicCheck {
   reset() {
     this.started = performance.now();
     this.level = this.score = 0;
-    this.heard = false;
+    this.heard = this.talking = false;
+    this.floor = 60;
   }
   feed(samples) {
     let sum = 0;
@@ -196,6 +295,9 @@ export class MicCheck {
     this.level = Math.min(1,rms / 1500);
     this.score = rms > 85 ? Math.min(this.score + 1,4) : Math.max(this.score - 1,0);
     if (this.score >= 4) this.heard = true;
+    // Follow the room's background level, so that a fan is not taken for speech.
+    this.floor = rms < this.floor ? rms : Math.min(1500, this.floor * 1.006 + 0.3);
+    this.talking = rms > Math.max(200, this.floor * 3);
   }
   get status() {
     if (this.heard) return 'detected';

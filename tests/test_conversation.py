@@ -17,13 +17,13 @@ class TestConversation(unittest.TestCase):
     def test_hindi_spacing_and_negation(self):
         for sentence, expected in [
             ("खाना खालिया", "Have you eaten?"), ("दवा लेली", "Did you take your medicine?"),
-            ("कल फोन करना", "Call me tomorrow."), ("नहीं।", "No."),
+            ("कल फोन करना", "Call me tomorrow."), ("खाना खा लिया?", "Have you eaten?"), ("नहीं।", "No."),
             ("मुझे सनाई नहीं दे रहा है।", "I can't hear you."),
         ]:
             self.assertEqual(conversational(sentence, "hi", "en", None), expected)
         self.assertEqual(conversational("अग", "hi", "en", None), "")
         self.assertIsNone(conversational("मैं ठीक हूँ?", "hi", "en", None))
-        for line in ["खाना नहीं खाया", "कल फोन मत करना", "दवा ले ली लेकिन दर्द है"]:
+        for line in ["खाना खा लिया।", "दवा ले ली।", "खाना नहीं खाया", "कल फोन मत करना", "दवा ले ली लेकिन दर्द है"]:
             self.assertIsNone(conversational(line, "hi", "en", None))
 
     def test_followups(self):

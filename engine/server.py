@@ -4,6 +4,8 @@ import asyncio
 import base64
 import contextlib
 import io
+import logging
+from logging.handlers import RotatingFileHandler
 import re
 import signal
 import time
@@ -17,7 +19,7 @@ from .call import Room, Worker
 
 WEB = ROOT / "web"
 CLOUDFLARED = ROOT / ".runtime/cloudflared"
-PUBLIC_FILES = {"call.html", "style.css", "call.js", "voice.js", "media.js", "capture.js", "mark.svg", "voice-ml.wav", "voice-en.wav", "voice-hi.wav"}
+PUBLIC_FILES = {"call.html", "style.css", "call.js", "voice.js", "media.js", "capture.js", "codec.js", "mark.svg", "voice-ml.wav", "voice-en.wav", "voice-hi.wav"}
 
 
 @web.middleware
@@ -338,6 +340,10 @@ class Controller:
 
 
 async def main(args):
+    # Kin.app discards the engine's output. Errors go here, never call text.
+    logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(message)s", handlers=[
+        logging.StreamHandler(),
+        RotatingFileHandler(ROOT / ".runtime" / "kin.log", maxBytes=500_000, backupCount=1)])
     worker = Worker()
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()

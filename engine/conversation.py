@@ -122,6 +122,10 @@ def conversational(text, src, dst, context):
     phrase = SPOKEN.get((src,turn), {}).get(dst)
     if phrase and text.rstrip().endswith('?') and not phrase.endswith('?'):
         return None
+    # "खाना खा लिया।" answers a question. Only the same words with a rising
+    # tone ask one, and Whisper marks that with a question mark.
+    if phrase and src == 'hi' and phrase.endswith('?') and text.rstrip().endswith(('।', '.')):
+        return None
     return phrase
 
 
@@ -137,6 +141,7 @@ VOCABULARY = {
 
 def everyday(text, lang):
     if lang == "ml":
+        text = re.sub(r"([ാിീുൂെേൈൊോൗ])\1+", r"\1", text)
         text = spoken_malayalam(text)
     if lang not in VOCABULARY:
         return text

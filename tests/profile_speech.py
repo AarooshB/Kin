@@ -20,7 +20,7 @@ def profile(engine, clips):
             return
         name = frame.f_code.co_name
         if name not in {'process','recognize','translate','speak','wrong_microphone','detect_language',
-                        'transcribe','decode','_main_loop','_get_audio_features','log_mel_spectrogram','encode_audio','run'}:
+                        'transcribe','features','encode','decode','_main_loop','log_mel_spectrogram','run','step'}:
             return
         if event == 'call':
             stack.append((name,time.perf_counter()))

@@ -1,10 +1,13 @@
 """Offline speech, phrase translation and playback. Call from a single worker."""
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 
 import numpy as np
 
+from . import meaning
+from .listen import Listener
 from .conversation import conversational, everyday, normalize_speech, topic
 from .quality import choose
 from .assets import MODELS, VOICES
@@ -25,6 +28,16 @@ def history_tokens(text, lang, tokenizer):
     return tokenizer.encode(re.sub(r"([.!?।,;:])", r" \1 ", text), out_type=str)
 
 
+def encode(encoder, mel):
+    """The Whisper encoder without its requirement for a 30 second input."""
+    import mlx.nn as nn
+    x = nn.gelu(encoder.conv2(nn.gelu(encoder.conv1(mel))))
+    x = x + encoder._positional_embedding[:x.shape[1]]
+    for block in encoder.blocks:
+        x, _, _ = block(x)
+    return encoder.ln_post(x)
+
+
 @dataclass
 class Translation:
     heard: str
@@ -35,13 +48,20 @@ class Translation:
 
 class Interpreter:
     def __init__(self):
+        from piper_tts import PiperVoice
+        self.listener = Listener()
+        self.voices = {lang: PiperVoice.load(MODELS / "voices" / (name + ".onnx"))
+                       for lang, name in VOICES.items()}
+        self.meaning = None
+        if meaning.available():
+            self.meaning = meaning.Interpreter()
+        else:
+            self.load_compact()
+
+    def load_compact(self):
+        """Phrase translation for Macs without room for the conversation model."""
         import ctranslate2
         import sentencepiece as sp
-        from piper_tts import PiperVoice
-        import sherpa_onnx
-        self.malayalam = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
-            model=str(MODELS / "malayalam/model.onnx"),
-            tokens=str(MODELS / "malayalam/tokens.txt"), num_threads=4, provider="cpu")
         self.models = {}
         self.full = {}
         for pair in ("en-indic", "indic-en"):
@@ -55,12 +75,24 @@ class Interpreter:
                 sp.SentencePieceProcessor(model_file=str(path / "model.SRC")),
                 sp.SentencePieceProcessor(model_file=str(path / "model.TGT")),
             )
-        self.voices = {lang: PiperVoice.load(MODELS / "voices" / (name + ".onnx"))
-                       for lang, name in VOICES.items()}
 
-    def translate(self, text, src, dst, context=None):
+    def translate(self, text, src, dst, context=None, cancelled=None):
         if (src == "en") == (dst == "en") or src not in TAGS or dst not in TAGS:
             raise ValueError("Select English with Malayalam or Hindi")
+        if not self.meaning:
+            return self.translate_compact(text, src, dst, context[-2:] if context else None)
+        text = unicodedata.normalize("NFC", text).strip()
+        if not text or re.fullmatch(r"(\S+)(?:\s+\1){4,}[.!?]?", text, re.I):
+            return ""
+        # Checked wording for common questions, with no model time. Short
+        # answers such as "No" depend on what was asked.
+        if src == "en" and len(text.split()) > 2:
+            spoken = conversational(text, src, dst, None)
+            if spoken:
+                return spoken
+        return everyday(self.meaning.translate(text, src, dst, context or (), cancelled), dst)
+
+    def translate_compact(self, text, src, dst, context=None):
         pair, opposite = ("en-indic", "indic-en") if src == "en" else ("indic-en", "en-indic")
         model, encoder, decoder = self.models[pair]
         text = normalize_speech(text, src)
@@ -131,48 +163,55 @@ class Interpreter:
         active = power[power > power.max() * 0.1]
         if len(active) >= 8 and np.percentile(active, 90) < 1.5 * np.percentile(active, 10):
             return ""
+        if lang != "en":
+            text = self.listener.transcribe(np.pad(audio, (1600, 1600)), lang)
+            # The other caller's English reached this microphone. Short borrowed
+            # words such as "okay" or "thank you" are hers.
+            words = re.findall(r"[^\W\d_]+", text)
+            if len(words) > 2 and all(word.isascii() for word in words):
+                return ""
+            return text
         import mlx.core as mx
-        from mlx_whisper.audio import log_mel_spectrogram, N_SAMPLES, N_FRAMES
+        from mlx_whisper.audio import log_mel_spectrogram, N_FRAMES
         from mlx_whisper.transcribe import ModelHolder
-        from mlx_whisper.decoding import detect_language, decode
+        from mlx_whisper.decoding import DecodingOptions, DecodingTask
         model = ModelHolder.get_model(str(MODELS / "whisper"), mx.float16)
         # Room phrases fit in one Whisper window. Share its encoder output
         # between cross-talk detection and transcription.
+        # Fifteen seconds of silence after the phrase keeps the accuracy of the
+        # full 30 second window. With ten, short phrases repeat or vanish.
         audio = np.pad(audio, (1600, 3200))
+        frames = min(N_FRAMES, (len(audio) // 160 + 1500) // 2 * 2)
         mel = log_mel_spectrogram(audio, n_mels=model.dims.n_mels,
-                                  padding=max(0, N_SAMPLES-len(audio)))
-        features = model.encoder(mel[None, :N_FRAMES].astype(mx.float16))[0]
-        _, probabilities = detect_language(model, features)
-        english = probabilities["en"]
-        if (english < 0.10 if lang == "en" else english > 0.94):
+                                  padding=max(0, frames * 160 - len(audio)))[:frames]
+        features = encode(model.encoder, mel[None].astype(mx.float16))
+        task = DecodingTask(model, DecodingOptions(language=lang, sample_len=100, without_timestamps=True))
+        task._get_audio_features = lambda encoded: encoded
+        tokenizer = task.tokenizer
+        heard = model.logits(mx.array([[tokenizer.sot]]), features)[0, 0].astype(mx.float32)
+        languages = mx.softmax(heard[mx.array(tokenizer.all_language_tokens)])
+        if languages[tokenizer.all_language_codes.index("en")].item() < 0.10:
             return ""
-        if lang == "ml":
-            stream = self.malayalam.create_stream()
-            # Keep the CTC window aligned to the voice. Variable VAD padding
-            # was changing the last syllable of some Malayalam negatives.
-            edges = np.flatnonzero(np.abs(audio) > 0.003)
-            clip = audio[edges[0]:edges[-1] + 1]
-            stream.accept_waveform(16000, np.pad(clip, (1600, 4800)))
-            self.malayalam.decode_stream(stream)
-            return stream.result.text.strip()
-        result = decode(model, features, language=lang, sample_len=100,
-                        without_timestamps=True)
+        result = task.run(features)[0]
         if (result.avg_logprob < -1.3 or result.compression_ratio > 2.4
                 or (result.no_speech_prob > 0.6 and result.avg_logprob < -0.8)):
             return ""
         return result.text.strip()
 
-    def process(self, pcm, src, dst, synthesize=True, context=None):
+    def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None):
         started = time.monotonic()
-        heard = self.recognize(pcm, src)
-        translated = self.translate(heard, src, dst, context)
-        speech = self.speak(translated, dst) if translated and synthesize else b""
+        stopped = cancelled or (lambda: False)
+        heard = "" if stopped() else self.recognize(pcm, src)
+        translated = "" if stopped() else self.translate(heard, src, dst, context, cancelled)
+        speech = self.speak(translated, dst) if translated and synthesize and not stopped() else b""
         return Translation(heard, translated, speech, time.monotonic() - started)
 
     def warmup(self):
         self.recognize(self.sample("Hello, good morning.", "en"), "en")
+        for lang in ("ml", "hi"):
+            self.recognize(self.sample("അ" if lang == "ml" else "अ", lang), lang)
         for src, dst, text in [("en", "ml", "I will call you tomorrow."), ("en", "hi", "I will call you tomorrow."),
-                               ("ml", "en", "ഞാൻ നാളെ വിളിക്കാം.")]:
+                               ("ml", "en", "ഞാൻ നാളെ വിളിക്കാം."), ("hi", "en", "मैं कल फ़ोन करूँगा।")]:
             self.speak(self.translate(text, src, dst), dst)
 
     def sample(self, text, lang):

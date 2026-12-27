@@ -1,7 +1,8 @@
 // One continuous media output for the whole call. The meter checks that
 // speech samples reach it before reporting playback to the Mac.
 export class PhoneVoice {
-  constructor(bus, update, show, volume = 2.2) {
+  constructor(bus, update, show, volume = 2.2, talking = () => false) {
+    this.talking = talking;
     this.bus = bus;
     this.update = update;
     this.show = show;
@@ -65,6 +66,7 @@ export class PhoneVoice {
   stopSource() {
     this.generation++;
     clearInterval(this.watch);
+    clearTimeout(this.waiting);
     this.bus.clear();
     this.starting = this.speaking = false;
   }
@@ -94,11 +96,18 @@ export class PhoneVoice {
     this.stream.stream.getTracks().forEach(track => track.stop());
   }
   receive(reply) {
-    if (!this.active) this.start(reply);
-    else {
-      if (this.queue.length >= 3) this.queue.shift();
-      this.queue.push(reply);
-    }
+    reply.arrived = performance.now();
+    if (this.queue.length >= 8) this.queue.shift();
+    this.queue.push(reply);
+    this.next();
+  }
+  // Let the listener finish their sentence before the other voice starts.
+  next() {
+    clearTimeout(this.waiting);
+    if (this.closed || this.active || !this.queue.length) return;
+    if (this.talking() && performance.now() - this.queue[0].arrived < 5000)
+      this.waiting = setTimeout(() => this.next(), 80);
+    else this.start(this.queue.shift());
   }
   live(samples) {
     // Live audio shares the same volume, echo reference and unlocked player.
@@ -131,8 +140,8 @@ export class PhoneVoice {
         if (!this.speaking) return this.pause();
         this.active = null;
         this.speaking = false;
-        if (this.queue.length) this.start(this.queue.shift());
-        else this.update();
+        this.next();
+        this.update();
       };
       this.bus.play(reply.samples, done, this.volume);
       const started = performance.now();
@@ -164,8 +173,8 @@ export class PhoneVoice {
     this.stopSource();
     this.active = null;
     this.blocked = false;
-    if (this.queue.length) this.start(this.queue.shift());
-    else this.update();
+    this.next();
+    this.update();
   }
   replay() {
     if (this.last) this.start(this.last);

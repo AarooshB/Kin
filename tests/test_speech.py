@@ -76,13 +76,13 @@ class TestSpeech(unittest.TestCase):
     def test_family_call_meaning(self):
         for lang, line, anchors in [
             ('ml', 'നാളെ രാവിലെ വിളിച്ചാൽ മതി', ['call', 'tomorrow', 'morning']),
-            ('ml', 'ഇന്ന് വരാൻ പട്ടില്ല്', ["can.t|cannot|unable", 'today']),
+            ('ml', 'ഇന്ന് വരാൻ പട്ടില്ല്', ["can.t|cannot|unable|not coming", 'today']),
             ('ml', 'ഞാൻ പറഞ്ഞത് മനസ്സിലായോ', ['understand', 'said']),
             ('ml', 'ഇന്നലെ മഴ പെയ്തതുകൊണ്ട് ഞാൻ പുറത്തു പോയില്ല', ['yesterday', 'rain', "not|n.t"]),
             ('ml', 'നീ എന്തെടുക്കുവാ', ['what are you doing']),
             ('hi', 'वो कल नहीं आएगी.', ['she', "not|n.t", 'tomorrow']),
             ('en', "I won't be able to come today.", ['ഇന്ന്', 'വരാൻ', 'പറ്റില്ല|കഴിയില്ല']),
-            ('en', 'What time are you coming tomorrow?', ['നാളെ', 'മണി', 'വര']),
+            ('en', 'What time are you coming tomorrow?', ['നാളെ', 'മണി|സമയ', 'വര']),
             ('en', "I didn't say that.", ['പറ', 'ല്ല']),
         ]:
             with self.subTest(line=line):

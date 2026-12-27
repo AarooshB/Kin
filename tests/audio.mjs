@@ -68,3 +68,38 @@ test('two similar pitched voices keep their own syllables',()=>{
   const error=Float32Array.from(cleaned,(x,i)=>x-near[i]);
   assert.ok(rms(error) < rms(near)*0.03, 'suppressed an independent vowel');
 });
+
+test('compressed speech matches the Mac decoder and stays clear',async()=>{
+  const {Encoder,decode}=await import('../web/codec.js');
+  const {execFileSync}=await import('node:child_process');
+  const encoder=new Encoder(), frames=[];
+  let packet;
+  for(let i=0; i<5; i++) {
+    packet=encoder.encode(local.subarray(i*960,(i+1)*960));
+    frames.push(decode(packet));
+  }
+  assert.equal(packet.length,484);
+  const error=Float32Array.from(frames[4],(x,i)=>x-local[4*960+i]);
+  assert.ok(rms(error)<rms(local)*0.2);
+  const python=execFileSync('.venv/bin/python',['-c',
+    'import sys;from engine.codec import decode;sys.stdout.buffer.write(decode(sys.stdin.buffer.read()))'],{input:packet});
+  assert.deepEqual(new Int16Array(python.buffer.slice(python.byteOffset,python.byteOffset+python.length)),frames[4]);
+});
+test('microphone capture keeps speech and removes what would alias',async()=>{
+  const {readFileSync}=await import('node:fs');
+  for(const rate of [44100,48000]) {
+    let Capture;
+    const load=new Function('sampleRate','registerProcessor','AudioWorkletProcessor',readFileSync('web/capture.js','utf8'));
+    load(rate,(_,type)=>{Capture=type;},class {constructor(){this.port={postMessage:x=>this.out.push(...new Int16Array(x))};}});
+    const level=hz=>{
+      const node=new Capture({numberOfInputs:1});
+      node.out=[];
+      for(let n=0; n<rate; n+=128)
+        node.process([[Float32Array.from({length:128},(_,i)=>0.5*Math.sin(2*Math.PI*hz*(n+i)/rate))]]);
+      assert.ok(Math.abs(node.out.length-16000)<1000);
+      return rms(node.out.slice(960))/(16384/Math.SQRT2);
+    };
+    for(const hz of [200,1000,4000]) assert.ok(Math.abs(level(hz)-1)<0.05,'lost '+hz);
+    for(const hz of [10000,13000]) assert.ok(level(hz)<0.02,'aliased '+hz);
+  }
+});

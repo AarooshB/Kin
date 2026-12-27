@@ -17,7 +17,8 @@ const labels = {
     mic:'Mute', unmute:'Unmute', cam:'Video off', show:'Video on', hang:'End', left:'Waiting for them to rejoin',
     ended:'Call ended', reconnect:'Connection lost. Join again.', expired:'This link expired. Ask for a new one.',
     denied:'Allow microphone access in Safari or Chrome, then try again.', camera:'Camera unavailable. Voice still works.',
-    duplicate:'Already open on another device.', restore:'Tap to resume sound'
+    duplicate:'Already open on another device.', restore:'Tap to resume sound',
+    talking:'Grandma is talking…', weak:'Weak connection', lost:'Reconnecting…'
   },
   ml: {
     recent:'മുൻ മറുപടികൾ', close:'അടയ്ക്കൂ', larger:'അക്ഷരം വലുതാക്കൂ',
@@ -33,7 +34,8 @@ const labels = {
     mic:'മൈക്ക് ഓഫ്', unmute:'മൈക്ക് ഓൺ', cam:'വീഡിയോ ഓഫ്', show:'വീഡിയോ ഓൺ', hang:'നിർത്തുക', left:'വീണ്ടും ചേരാൻ കാത്തിരിക്കുന്നു',
     ended:'കോൾ അവസാനിച്ചു', reconnect:'ബന്ധം നഷ്ടപ്പെട്ടു. വീണ്ടും ചേരൂ.', expired:'പുതിയ ലിങ്ക് ചോദിക്കൂ.',
     denied:'Safari അല്ലെങ്കിൽ Chrome തുറന്ന് മൈക്കിന് അനുമതി നൽകൂ.', camera:'ക്യാമറ ലഭ്യമല്ല. സംസാരിക്കാം.',
-    duplicate:'മറ്റൊരു ഫോണിൽ തുറന്നിട്ടുണ്ട്.', restore:'ശബ്ദത്തിനായി ഇവിടെ തൊടൂ'
+    duplicate:'മറ്റൊരു ഫോണിൽ തുറന്നിട്ടുണ്ട്.', restore:'ശബ്ദത്തിനായി ഇവിടെ തൊടൂ',
+    talking:'അവർ സംസാരിക്കുന്നു…', weak:'നെറ്റ്‌വർക്ക് കുറവാണ്', lost:'വീണ്ടും കണക്റ്റ് ചെയ്യുന്നു…'
   },
   hi: {
     recent:'पिछले जवाब', close:'बंद करें', larger:'बड़े अक्षर',
@@ -49,7 +51,8 @@ const labels = {
     mic:'माइक बंद', unmute:'माइक चालू', cam:'वीडियो बंद', show:'वीडियो चालू', hang:'काटें', left:'फिर से जुड़ने का इंतज़ार है',
     ended:'कॉल खत्म हुई', reconnect:'संपर्क टूट गया। फिर जुड़ें।', expired:'नया लिंक माँगें।',
     denied:'Safari या Chrome में माइक्रोफ़ोन इस्तेमाल करने की अनुमति दें।', camera:'कैमरा उपलब्ध नहीं है। आवाज़ चालू है।',
-    duplicate:'दूसरे फ़ोन पर पहले से खुला है।', restore:'आवाज़ के लिए यहाँ दबाएँ'
+    duplicate:'दूसरे फ़ोन पर पहले से खुला है।', restore:'आवाज़ के लिए यहाँ दबाएँ',
+    talking:'वे बोल रहे हैं…', weak:'नेटवर्क कमज़ोर है', lost:'फिर से जोड़ रहे हैं…'
   }
 };
 
@@ -216,7 +219,9 @@ function clearRemote() {
 }
 function update() {
   if (!call) return;
-  $('status').textContent = !call.ready ? (call.joined ? t.waiting : t.connecting)
+  $('stage').dataset.link = call.link;
+  $('status').textContent = call.link === 'lost' ? t.lost : call.ready && call.link === 'weak' ? t.weak
+    : !call.ready ? (call.joined ? t.waiting : t.connecting)
     : call.muted ? t.muted : call.otherMuted ? t.otherMuted : t.ready;
   $('mic').setAttribute('aria-pressed', String(call.muted));
   $('mic').querySelector('span').textContent = call.muted ? t.unmute : t.mic;
@@ -259,10 +264,14 @@ function update() {
   $('replay').textContent = call.voice.last ? t.replay : t.testVoice;
   $('mic').classList.toggle('hearing', !call.muted && performance.now() < call.speakingUntil);
 }
-function hint(text) {
+function hint(text, busy = 0) {
   clearTimeout(call.timer);
   $('hint').textContent = text;
-  call.timer = setTimeout(() => $('hint').textContent = '', 4000);
+  $('hint').classList.toggle('thinking',busy > 0);
+  call.timer = setTimeout(() => {
+    $('hint').textContent = '';
+    $('hint').classList.remove('thinking');
+  }, busy || 4000);
 }
 $('larger').setAttribute('aria-label',t.larger);
 $('larger').onclick = () => {
@@ -306,6 +315,7 @@ function clearCaption() {
 function showReply(c, reply) {
   if (c !== call) return;
   clearTimeout(c.captionTimer);
+  if ($('hint').textContent === t.talking) hint('');
   if (c.lastReply !== reply) {
     c.lines = [...(c.lines || []).slice(-2), reply.text];
     c.lastReply = reply;
@@ -342,6 +352,7 @@ function finish(reason) {
   $('copyBox').hidden = true;
   $('copyBox').value = '';
   for (const id of ['speech','hint','shareStatus']) $(id).textContent = '';
+  $('hint').classList.remove('thinking');
   $('join').disabled = $('voice').disabled = false;
   $('error').textContent = reason;
 }
@@ -350,12 +361,14 @@ function onEvent(e) {
   if (e.type === 'joined') {
     clearTimeout(call.timeout);
     call.joined = true;
+    call.ready = call.liveListener = false;
+    call.reported = null;
     call.invite = e.invite;
     if (call.original) call.channel.send('original');
     if (call.muted) call.channel.send('m');
   }
   if (e.type === 'ready') {
-    call.check.reset();
+    if (!call.left) call.check.reset();
     call.ready = true;
     call.otherMuted = e.muted;
     $('shareStatus').textContent = '';
@@ -365,12 +378,13 @@ function onEvent(e) {
     call.ready = false;
     call.left = true;
     call.liveListener = call.liveOutput = false;
-    call.voice.clear();
-    resetReplies();
-    $('interrupt').hidden = true;
+    // They may be back in a moment. Let the current reply finish.
+    if (call.original) call.voice.clear();
     hint('');
     clearRemote();
   }
+  if (e.type === 'link') call.link = e.link;
+  if (e.type === 'speaking' && call.ready) hint(t.talking,12000);
   if (e.type === 'listening') call.liveListener = e.original;
   if (e.type === 'mute') {
     call.otherMuted = e.muted;
@@ -391,20 +405,25 @@ function onEvent(e) {
   if (e.type === 'sound' && !call.original && call.ready) {
     call.voice.receive(e);
   }
-  if (['working','busy','unclear','error'].includes(e.type)) hint(t[e.type]);
+  if (e.type === 'working') hint(t.working,8000);
+  if (['busy','unclear','error'].includes(e.type)) hint(t[e.type]);
   if (e.type === 'sent') hint(t.heard);
   update();
 }
 async function sendFrame(c) {
   const video = $('self');
-  if (c.sending || !c.ready || !c.video || video.readyState < 2 || !video.videoWidth) return;
+  if (c.sending || !c.ready || c.link === 'lost' || !c.video || video.readyState < 2 || !video.videoWidth) return;
+  // Speech comes first. Shrink and slow the picture as the connection weakens.
+  const [size,quality,gap] = [[512,0.56,0],[384,0.45,240],[256,0.4,950]][c.channel.pace || 0];
+  if (performance.now() - (c.pictured || 0) < gap) return;
+  c.pictured = performance.now();
   c.sending = true;
   try {
-    const scale = Math.min(1, 512 / Math.max(video.videoWidth, video.videoHeight));
+    const scale = Math.min(1, size / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     draw.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const frame = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.56));
+    const frame = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
     if (frame && frame.size < 64000 && call === c && c.video && c.ready)
       c.channel.send('v', await frame.arrayBuffer());
   } finally { c.sending = false; }
@@ -461,7 +480,7 @@ async function attachMic(c, stream) {
     if (c.muted) return;
     const samples = new Int16Array(data);
     c.check.feed(samples);
-    if (c.check.level > 0.06) c.speakingUntil = c.lastFrame + 200;
+    if (c.check.talking) c.speakingUntil = c.lastFrame + 450;
     if (c.ready) c.channel.send('a',data);
   },c.voice.output);
 }
@@ -494,10 +513,11 @@ async function start(video) {
   stopPreview();
   setSession('play-and-record');
   const c = call = {audio:new AudioBus(),check:new MicCheck(), muted:false, ready:false,
-    speakingUntil:0, original:english && $('original').checked};
-  c.voice = new PhoneVoice(c.audio, update, reply => showReply(c,reply), volume.valueAsNumber);
+    speakingUntil:0, link:'good', original:english && $('original').checked};
+  c.voice = new PhoneVoice(c.audio, update, reply => showReply(c,reply), volume.valueAsNumber,
+    () => !c.muted && performance.now() < c.speakingUntil);
   c.channel = new Channel(location.href, e => { if (call === c) onEvent(e); },
-    code => { if (call === c) finish(code === 4001 ? t.duplicate : [4000,4003].includes(code) ? t.expired : t.reconnect); });
+    code => { if (call === c) finish(code === 4001 ? t.duplicate : [4000,4003].includes(code) ? t.expired : t.reconnect); }, true);
   try {
     // Unlock the output in the Join tap, before permission prompts.
     c.voice.enable();
@@ -534,7 +554,10 @@ async function start(video) {
       try { await showCamera(c, c.video); }
       catch { if (call === c) {stopStream(c.video); c.video = null; hint(t.camera);} }
     } else if (video) hint(t.camera);
-  } catch { if (call === c) finish(t.denied); }
+  } catch (err) {
+    const device = ['NotAllowedError','NotFoundError','NotReadableError','OverconstrainedError','SecurityError'].includes(err?.name);
+    if (call === c) finish(device || !navigator.mediaDevices ? t.denied : t.reconnect);
+  }
 }
 $('join').onclick = () => start(true);
 $('voice').onclick = () => start(false);
@@ -572,9 +595,11 @@ $('share').onclick = async () => {
   }
 };
 addEventListener('pagehide', () => { stopMicTest(); stopPreview(); finish(t.ended); });
+addEventListener('online', () => call?.channel.wake());
 document.addEventListener('visibilitychange', () => {
   if (call && document.visibilityState === 'visible') {
     wake(call);
+    call.channel.wake();
     const current = call;
     if (!current.voice.starting) current.voice.resume();
     setTimeout(() => recover(current), 700);

@@ -26,9 +26,9 @@ With the switch on, you hear her microphone live, including background sounds. E
 
 Tap **A+** to enlarge captions. **Recent replies** shows up to three incoming translations, including the current one. Replay does not add another copy. Switching listening modes, leaving or losing the other caller clears the list. Captions stay on the listener’s device in memory.
 
-Kin uses everyday Hindi and Malayalam for common family questions and replies. For other speech, Kin compares alternative translations of the current phrase with and without recent conversation. A second model checks how well each translation explains the original words. For example, mentioning a river can change “bank” from a financial institution to the shore. Very weak matches trigger a request to repeat. Background speech and recognition errors can still affect the result.
+Kin first writes down what it heard. A language model on the Mac then reads that imperfect transcript together with the recent conversation and works out what was most likely meant. Misheard words are rounded to something that sounds similar and makes sense. For example, “the broken plat” becomes “the broken plate” after Grandma mentions one. The model is asked for casual, spoken Malayalam and Hindi, including the everyday English words people mix in. Meaningless noise triggers a request to repeat. The model can still guess wrong, so check anything important such as a medicine, a date or an amount of money.
 
-The Mac holds up to two delivered turns in both languages in room memory for 18 seconds each. Only complete turns that fit the model’s context budget are used. The room clears them on mute, a listening mode change, disconnect or call end. Kin does not write call text to disk. The listener's recent replies panel is separate.
+The Mac holds up to eight delivered turns in room memory for three minutes each, including through a mute or a brief disconnection. Ending the session clears them. Kin does not write call text to disk. Errors are logged without call text in `.runtime/kin.log`. The listener's recent replies panel is separate.
 
 ### Check the two microphones
 
@@ -59,10 +59,11 @@ These examples play a synthetic English sentence, its translation, a synthetic r
 
 ## What to expect
 
-- The Mac processes short phrases as you talk. The speech detector waits about 420 ms at a pause, looks for a 320 ms pause after 4.8 seconds, and splits continuous speech at about nine seconds. Recognition, playback, queuing and network transit add time. Each phone uses its own invitation to identify the speaker. A language check helps reject sound from the wrong phone, but it can make mistakes. If testing side by side, use headphones and separate the phones.
+- Kin waits for a real pause before it treats a turn as finished: about 0.56 seconds in English and 0.7 seconds for Grandma. It starts translating silently at the first 0.16 seconds of quiet and discards that work if the person carries on. After eight seconds it takes the next brief pause, and at twelve seconds it splits speech at the quietest moment. Each phone uses its own invitation to identify the speaker. A language check helps reject sound from the wrong phone, but it can make mistakes. If testing side by side, use headphones and separate the phones.
+- A translated reply waits for up to five seconds while you are still speaking, so it does not talk over you.
 - Speech recognition and translation can make mistakes, particularly with accents, names, numbers and mixed languages. Each listener sees the other caller’s translated words. Your own transcript is never displayed.
 - Kin keeps both microphones open during playback unless someone taps **Mute**. Each device compares its microphone input with its own translated audio to reduce echo. **Skip this reply** stops just the current spoken translation. You can reply without pressing it.
-- The browser relays compressed video at up to eight frames per second, with a maximum long side of 512 pixels. Use voice only on a slow connection. If a call drops, open the same link and rejoin. If it expired, create fresh links.
+- The browser relays compressed video at up to eight frames per second, with a maximum long side of 512 pixels. Speech is compressed to a quarter of its size and has priority. On a weak connection the picture becomes smaller and slower. If a connection drops, the page reconnects on its own for up to two minutes. It then sends the last six seconds of speech and plays replies from the previous 30 seconds. One caller's bad connection does not hold up the other. If a link expired, create fresh links.
 - Phones need no paid API or app. The installed models are local. For remote access Kin uses a [temporary Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), a development service with no uptime guarantee. A network that blocks trycloudflare.com can prevent connections.
 - Ask both callers for consent. The Mac receives and processes both callers’ speech and video. Kin encrypts the media between each browser and the Mac using a separate link key for each caller. The Mac can read the media. This is outside WhatsApp’s call encryption. Cloudflare serves the page and relays network traffic. Treat both links as private access credentials. Anyone with an unexpired link can join its vacant seat. Call audio, captions and video are held in memory. The app does not save recordings or transcripts. Links can remain in browser history, messages or the clipboard.
 
@@ -79,7 +80,7 @@ This route was tested with simulated audio devices. A real WhatsApp account, Bla
 
 ## Rebuild and test on Apple silicon
 
-Keep the launcher inside the project folder. The local build uses Python 3.11, Apple's Swift compiler, a Metal-capable Mac and roughly 7 GB for the environment and language models. Double-click **Setup.command** for a fresh checkout. It creates the virtual environment, downloads the pinned weights and tunnel helper, verifies the files, builds the app and opens it. It requires no WhatsApp credentials. Existing incorrect model files should be moved out of the models folder before rerunning setup.
+Keep the launcher inside the project folder. The local build uses Python 3.11, Apple's Swift compiler, a Metal-capable Mac running macOS 15 or later, and roughly 20 GB for the environment and language models. The conversation model needs a Mac with at least 32 GB of memory. Setup installs smaller phrase translation models on other Macs, which do not use the conversation as well. Double-click **Setup.command** for a fresh checkout. It creates the virtual environment, downloads the pinned weights and tunnel helper, verifies the files, builds the app and opens it. It requires no WhatsApp credentials. Existing incorrect model files should be moved out of the models folder before rerunning setup.
 
 For development, run these from the project root after setup.
 
@@ -90,11 +91,14 @@ npm run test:audio
 npx playwright install chromium webkit
 .venv/bin/python -m tests.samples
 .venv/bin/python -m tests.run_browser
+.venv/bin/python -m tests.run_reconnect
 ```
 
 Run `.venv/bin/python -m tests.profile_speech .runtime/profile` to time eight synthesized phrases twice after warmup and generate a wall-clock flame graph from a third pass. The graph measures selected functions. MLX evaluates lazily, so the language detection bar includes shared encoder work. Hover on a bar to read its full duration.
 
-On this Mac the initial optimization reduced average processing from [405 ms](benchmarks/before.txt) to [239 ms](benchmarks/after.txt). The larger models and reverse scoring averaged [272 ms](benchmarks/quality.txt) on the same isolated phrases ([graph](benchmarks/quality.svg)). This benchmark does not exercise recent turns, which add processing time. Compare the [original graph](benchmarks/before.svg) with the [optimized graph](benchmarks/after.svg). Each graph spans its own total. Speech synthesis can vary between runs. The mix includes common phrases with direct translations. These figures exclude pause detection, queuing, network time and playback.
+Processing time for the same isolated phrases is in [context.txt](benchmarks/context.txt) with its [graph](benchmarks/context.svg). Earlier versions are kept for comparison ([before](benchmarks/before.txt), [after](benchmarks/after.txt), [quality](benchmarks/quality.txt)). These figures exclude pause detection, network time and playback.
+
+Measured in a local room at real speed on an M5 Pro with synthesized voices, the time from the end of a sentence until its translated voice arrives fell from about 1.5 to 0.75 seconds. On public recordings of real speakers played through a simulated phone microphone, word errors fell from 41% to 28% for 120 short Malayalam phrases (SMC corpus) and from 41% to 15% for 40 Hindi sentences (FLEURS). Of 30 synthesized family sentences with added room noise, the previous version kept the meaning of 19 and this one of 30. Real calls with older speakers, dialects and background talk will be harder.
 
 The audio tests check echo removal and preservation of overlapping speech. The browser test uses synthetic microphones and canvas video in Chromium and mobile-sized WebKit. It checks denied access, silent input, mic recovery, listener-only captions, rendered video, mute, camera toggling, hangup and simulated WhatsApp Web routing. It also measures the volume boost and transcribes both listeners’ output, including a test where both callers speak over translated playback with simulated speakerphone echo. The subtitle tests check that original audio starts during the phrase, that the English translation appears without a second voice and that changing modes preserves translated speech in the other direction.
 
@@ -102,7 +106,8 @@ To run the optional remote Malayalam smoke test, use `.venv/bin/python -m tests.
 
 ### Model credits
 
-- [MLX Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo) recognizes English and Hindi.
-- [AI4Bharat IndicConformer](https://huggingface.co/jeswinjestin/sherpa-onnx-nemo-ctc-indicconformer-malayalam), packaged by jeswinjestin, recognizes Malayalam through sherpa-onnx. The downloaded ONNX metadata is corrected from a subsampling factor of 8 to 4 to match the model’s output length. Model credit under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Gala et al., [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2), TMLR 2023. The [English-to-Indic](https://huggingface.co/manasdutta04/indictrans2-en-indic-dist-200M-ct2) and [Indic-to-English](https://huggingface.co/manasdutta04/indictrans2-indic-en-dist-200M-ct2) compact conversions are by manasdutta04. The larger [English-to-Indic](https://huggingface.co/AI-pro11/indictrans2-en-indic-ct2-int8) and [Indic-to-English](https://huggingface.co/AI-pro11/indictrans2-indic-en-ct2-int8) weights use the same tokenizers. Older installations with only the compact files can run the same scoring procedure. Run Setup.command to add the larger models.
+- [MLX Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo) recognizes English.
+- [SraVaani 1.5](https://huggingface.co/ARTPARK-IISc/SraVaani-1.5) by ARTPARK and SPIRE Lab at IISc recognizes Malayalam and Hindi on the Neural Engine, using the [Core ML conversion](https://huggingface.co/typealias/SraVaani-1.5-CoreML) by typealias (MIT).
+- [Gemma 4 26B A4B](https://huggingface.co/mlx-community/gemma-4-26B-A4B-it-qat-4bit) interprets each phrase in context and translates it.
+- Gala et al., [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2), TMLR 2023. The [English-to-Indic](https://huggingface.co/manasdutta04/indictrans2-en-indic-dist-200M-ct2) and [Indic-to-English](https://huggingface.co/manasdutta04/indictrans2-indic-en-dist-200M-ct2) compact conversions are by manasdutta04. The larger [English-to-Indic](https://huggingface.co/AI-pro11/indictrans2-en-indic-ct2-int8) and [Indic-to-English](https://huggingface.co/AI-pro11/indictrans2-indic-en-ct2-int8) weights use the same tokenizers. These are used only on Macs without the conversation model.
 - [Piper voices](https://huggingface.co/rhasspy/piper-voices) supply Amy, Arjun and Rohan. Check the individual model cards and data licenses before redistribution. This setup is for personal use.

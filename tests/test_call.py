@@ -41,24 +41,48 @@ class TestPhrases(unittest.TestCase):
                 return True
         detector.vad = Always()
         word = [b"\x00\x10" * (FRAME//2)] * 30
-        phrase = word + [bytes(FRAME)] * 18 + word + [bytes(FRAME)] * 24
-        output = [p for block in phrase for p in detector.feed(block)]
+        phrase = word + [bytes(FRAME)] * 25 + word + [bytes(FRAME)] * 28
+        output, guesses = [], []
+        for block in phrase:
+            output += detector.feed(block)
+            guesses.append(detector.guess)
         self.assertEqual(len(output), 1)
-        self.assertTrue(output[0].startswith(b"".join(phrase[:78])))
+        self.assertTrue(output[0].startswith(b"".join(phrase[:85])))
+        # Translation can start in the first pause. Speaking again withdraws it.
+        self.assertIsNotNone(guesses[40])
+        self.assertIsNone(guesses[56])
+        self.assertIs(guesses[-2], output[0])
 
-    def test_short_and_long(self):
+    def test_long_speech_is_cut_at_its_quietest_moment(self):
         detector = Phrases()
         class Always:
             def is_speech(self, block, rate):
                 return True
         detector.vad = Always()
-        # Trigger one endpoint on continuous speech and one at the next pause.
-        output = []
-        for _ in range(470):
-            output.extend(detector.feed(b"\x0a\x20" * (FRAME//2)))
-        for _ in range(22):
-            output.extend(detector.feed(bytes(FRAME)))
-        self.assertEqual([len(x)//FRAME for x in output], [450,41])
+        loud, soft = b"\x0a\x20" * (FRAME//2), b"\x0a\x01" * (FRAME//2)
+        stream = [loud] * 540 + [soft] * 5 + [loud] * 100 + [bytes(FRAME)] * 30
+        output = [phrase for block in stream for phrase in detector.feed(block)]
+        self.assertEqual(len(output), 2)
+        self.assertIn(len(output[0])//FRAME, range(540, 546))
+        self.assertTrue(b"".join(output).startswith(b"".join(stream[:645])))
+
+
+class TestCodec(unittest.TestCase):
+    def test_speech_survives_and_packets_stand_alone(self):
+        from engine.codec import Encoder, decode
+        time = np.arange(960*20)/16000
+        voice = (6000*np.sin(time*900) + 3000*np.sin(time*4200)*np.sin(time*9)).astype("<i2")
+        encoder, output = Encoder(), []
+        for block in voice.reshape(-1, 960):
+            packet = encoder.encode(block.tobytes())
+            self.assertEqual(len(packet), 484)
+            output.append(np.frombuffer(decode(packet), "<i2"))
+        error = np.concatenate(output)[960:].astype("f") - voice[960:]
+        self.assertLess(np.std(error), np.std(voice) * 0.05)
+        self.assertEqual(len(decode(Encoder().encode(bytes(6)))), 6)
+        for bad in (b"", bytes(4), bytes([0, 0, 89, 0, 1])):
+            with self.assertRaises(ValueError):
+                decode(bad)
 
 
 class Fixture:
@@ -66,13 +90,17 @@ class Fixture:
         self.calls = []
         self.synthesis = []
         self.contexts = []
+        self.audio = []
+        self.cancelled = []
         self.gate = asyncio.Event()
         self.gate.set()
 
-    async def process(self, pcm, src, dst, synthesize=True, context=None):
+    async def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None):
         self.calls.append((src, dst))
         self.contexts.append(context)
         self.synthesis.append(synthesize)
+        self.audio.append(pcm)
+        self.cancelled.append(cancelled)
         await self.gate.wait()
         return Translation("source-"+src, "target-"+dst, b"voice-"+dst.encode() if synthesize else b"", 0.1)
 
@@ -116,11 +144,11 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         await self.c.stop()
         await self.runner.cleanup()
 
-    async def connect(self, role, key=None, origin=None):
+    async def connect(self, role, key=None, origin=None, device=None):
         ws = await self.client.ws_connect(self.c.admin+"/stream/"+role, origin=origin or self.c.admin)
         self.sockets.append(ws)
         client = Client(ws, await ws.receive_bytes(timeout=2), key or self.c.room.keys[role])
-        await client.send(b"join")
+        await client.send(b"join:" + device if device else b"join")
         return client
 
     async def pair(self):
@@ -155,8 +183,11 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(room.history), 1 if expired else 2)
         self.assertEqual(self.worker.contexts[0][0].family, "മരുന്ന് കഴിച്ചോ?")
         self.assertEqual(self.worker.contexts[1], ())
+        # Muting for a moment does not lose the thread of the conversation.
         await guest.send(b"m")
         await me.read()
+        self.assertTrue(room.history)
+        await self.c.stop()
         self.assertFalse(room.history)
 
     async def test_both_languages_no_self_audio(self):
@@ -312,6 +343,82 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         again = await self.connect("family")
         self.assertEqual((await again.read())["type"],"joined")
         self.assertEqual((await me.read())["type"],"ready")
+
+    async def test_translation_starts_during_the_pause(self):
+        me, guest = await self.pair()
+        sound = np.random.default_rng(9).integers(-8000, 8000, 8000, dtype="<i2").tobytes()
+        async def say(data):
+            for offset in range(0, len(data), FRAME * 5):
+                await me.send(b"a" + data[offset:offset + FRAME*5])
+            await me.send(b"c")
+            self.assertEqual((await guest.read())["type"], "cameraOff")
+        await say(sound + bytes(FRAME * 15))
+        self.assertEqual(len(self.worker.calls), 1)
+        self.assertFalse(self.worker.cancelled[0]())
+        await say(sound)                            # A breath, not the end.
+        self.assertTrue(self.worker.cancelled[0]())
+        await say(bytes(FRAME * 15))
+        self.assertEqual(len(self.worker.calls), 2)
+        for offset in range(3):
+            await me.send(b"a" + bytes(FRAME * 5))
+        self.assertEqual((await guest.read())["type"], "translation")
+        self.assertEqual(len(self.worker.calls), 2, "the early translation was repeated")
+        self.assertTrue(self.worker.audio[1].startswith(sound + bytes(FRAME * 15) + sound))
+
+    async def test_fast_speech_is_joined_instead_of_dropped(self):
+        me, guest = await self.pair()
+        self.worker.gate.clear()
+        await me.talk()
+        self.assertEqual((await me.read())["type"], "working")
+        await asyncio.sleep(0.05)
+        for _ in range(3):
+            await me.talk()
+        self.assertEqual([(await me.read())["type"] for _ in range(3)], ["working"] * 3)
+        self.worker.gate.set()
+        for _ in range(2):
+            self.assertEqual((await guest.read())["type"], "translation")
+            await guest.read()
+        self.assertGreater(len(self.worker.audio[-1]), 3 * 16000)
+
+    async def test_frozen_phone_does_not_hold_up_the_other_caller(self):
+        me = await self.connect("me", device=b"a" * 16)
+        await me.read()
+        guest = await self.connect("family", device=b"b" * 16)
+        await guest.read()
+        self.assertEqual((await me.read())["type"], "ready")
+        guest.ws._response.connection.transport.pause_reading()
+        for i in range(200):
+            await me.send(b"v\xff\xd8" + bytes(60000))
+            self.c.room.peers["me"].last_video = 0
+        started = asyncio.get_running_loop().time()
+        await me.send(b"p123")
+        self.assertEqual(await me.read(), b"p123")
+        self.assertLess(asyncio.get_running_loop().time() - started, 1)
+        # The same phone comes back while its old connection is half open.
+        again = await self.connect("family", device=b"b" * 16)
+        self.assertEqual((await again.read())["type"], "joined")
+        self.assertEqual((await me.read())["type"], "left")
+        self.assertEqual((await me.read())["type"], "ready")
+
+    async def test_reply_waits_for_a_dropped_caller(self):
+        me = await self.connect("me", device=b"a" * 16)
+        await me.read()
+        guest = await self.connect("family", device=b"b" * 16)
+        await guest.read()
+        await me.read()
+        self.worker.gate.clear()
+        await me.talk()
+        self.assertEqual((await me.read())["type"], "working")
+        guest.ws._response.connection.transport.abort()
+        self.assertEqual((await me.read())["type"], "left")
+        self.worker.gate.set()
+        await asyncio.gather(*self.c.room.jobs)
+        again = await self.connect("family", device=b"b" * 16)
+        self.assertEqual([(await again.read())["type"] for _ in range(3)], ["joined", "ready", "translation"])
+        from engine.codec import decode
+        packet = await again.read()
+        self.assertEqual(packet[:1], b"S")
+        self.assertEqual(len(decode(packet[1:])), len(b"voice-ml"))
 
     async def test_unknown_language(self):
         with self.assertRaises(ValueError):

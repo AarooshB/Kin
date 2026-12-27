@@ -22,8 +22,8 @@
       <p>Speak English. Grandma hears her language. You can hear English or listen to her voice with English subtitles.</p>
       <fieldset><legend>Grandma speaks</legend>
         <div class="choices">
-          <label><input type="radio" name="language" value="ml" checked> Malayalam</label>
-          <label><input type="radio" name="language" value="hi"> Hindi</label>
+          <label><input type="radio" name="language" value="ml" checked> Malayalam <span lang="ml" aria-hidden="true">മലയാളം</span></label>
+          <label><input type="radio" name="language" value="hi"> Hindi <span lang="hi" aria-hidden="true">हिन्दी</span></label>
         </div>
       </fieldset>
       <h3>Join from a laptop or phone</h3>
@@ -34,16 +34,7 @@
     </div>
     <div id="phones" hidden>
       <h1>Join your family call</h1>
-      <p>Join here or scan your English QR code. Send the other caller their own invitation.</p>
-      <a id="own" class="primary" target="_blank" rel="noopener">Join in English on this Mac</a>
-      <div class="scan"><img id="qr" alt="Your private join code" hidden>
-        <div role="status">
-          <p id="meState">You · English</p>
-          <span class="checkState" id="meCheck">Waiting to join</span>
-          <p id="familyState">Grandma</p>
-          <span class="checkState" id="familyCheck">Waiting to join</span>
-        </div>
-      </div>
+      <p>Send Grandma her invitation, then join on this Mac or your phone.</p>
       <div id="preparing" hidden>
         <strong id="linkStatus">Preparing your shareable links…</strong>
         <span id="elapsed"></span>
@@ -55,11 +46,24 @@
         <button class="subtle" id="alternate">Use localhost.run for this call</button>
       </div>
       <div id="shareLinks" hidden>
-        <p class="online" role="status">External links ready</p>
+        <h3>Send Grandma her invitation</h3>
         <button class="primary" id="copy">Copy Malayalam invitation</button>
-        <button class="subtle" id="copyEnglish">Copy my English link</button>
-        <input id="manual" readonly hidden aria-label="Call invitation">
         <p id="copied" role="status"></p>
+        <input id="manual" readonly hidden aria-label="Call invitation">
+        <button class="subtle" id="copyEnglish">Copy my English link</button>
+        <p class="online" role="status">External links ready</p>
+      </div>
+      <div id="joinStep">
+        <h3>Join in English</h3>
+        <a id="own" class="primary" target="_blank" rel="noopener">Join in English on this Mac</a>
+        <div class="scan"><img id="qr" alt="Your private join code" hidden>
+          <div role="status">
+            <p id="meState">You · English</p>
+            <span class="checkState" id="meCheck">Waiting to join</span>
+            <p id="familyState">Grandma</p>
+            <span class="checkState" id="familyCheck">Waiting to join</span>
+          </div>
+        </div>
       </div>
       <p class="note">Only two people can join. Keep your QR code private and the Mac awake. Empty rooms expire 15 minutes after the links are ready.</p>
     </div>
