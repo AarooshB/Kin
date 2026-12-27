@@ -1,9 +1,12 @@
-"""Work out what was meant, then say it the way family would.
+"""Work out what was meant, then say it the way people talk.
 
 A local Gemma model reads the imperfect transcript together with the recent
-conversation. Nothing leaves this Mac."""
+conversation. It also works on a line that is still being spoken, so finished
+thoughts can be passed on early. Nothing leaves this Mac."""
 import copy
+import re
 import unicodedata
+from difflib import SequenceMatcher
 
 from .assets import MODELS
 
@@ -12,26 +15,30 @@ UNCLEAR = "?"
 NAMES = {"ml": "Malayalam", "hi": "Hindi"}
 SCRIPTS = {"ml": (0x0D00, 0x0D80), "hi": (0x0900, 0x0980)}
 
-TO_ENGLISH = """You interpret a live family phone call between a grandchild, who speaks English, and their grandmother, who speaks {speech}. You receive what a speech recognizer heard the grandmother say. It is often slightly wrong: letters swapped, words split, joined or cut short.
-Work out what she most likely said from the sound of the words, the conversation so far and what people normally say on family calls. Then say it in short, natural spoken English with everyday contractions.
-Keep every name, number, day, time and negation. {days}
-Never add facts, explain or answer her. If a word makes no sense, choose the closest-sounding word that fits. The line can continue her previous one; give only the new part. If the whole line is meaningless noise, reply with only ?
+TO_ENGLISH = """You interpret a live phone call between two people. One speaks English, the other speaks {speech}. You receive what a speech recognizer has heard the {name} speaker say so far. It is often slightly wrong: letters swapped, words split, joined or cut short.
+Work out what was most likely said from the sound of the words, the conversation so far and what people normally say on calls. Then say it in short, natural spoken English with everyday contractions.
+{shared}
+{days}
 Reply with the English only."""
 
-FROM_ENGLISH = """You interpret a live family phone call between a grandchild, who speaks English, and their grandmother, who speaks {speech}. You receive what a speech recognizer heard the grandchild say. It may contain a misheard word; use the conversation to work out what was meant.
+FROM_ENGLISH = """You interpret a live phone call between two people. One speaks English, the other speaks {speech}. You receive what a speech recognizer has heard the English speaker say so far. It may contain a misheard word; use the conversation to work out what was meant.
 {style}
-Keep every name, number, day, time and negation. Never add facts, greetings, explanations or answers, and never guess who he or she is. The line can continue the previous one; give only the new part. If the whole line is meaningless noise, reply with only ?
+{shared}
 Reply with the {name} only."""
+
+SHARED = """Give each thing said its own short sentence, in the order it was said. Say nothing twice.
+The speaker may still be talking. If the line stops before the thought is complete, end your reply with … instead of a full stop, and do not guess the rest.
+Keep every name, relative, number, day, time and negation. Never add facts, greetings, explanations or answers. You are not told who the two people are, so do not guess their age, gender or relationship. If a word makes no sense, choose the closest-sounding word that fits. The line can continue the previous one; give only the new part. If the whole line is meaningless noise, reply with only ?"""
 
 LANGUAGE = {
     "ml": dict(
         speech="everyday Kerala Malayalam with some English words mixed in",
-        days="തിങ്കൾ Monday, ചൊവ്വ Tuesday, ബുധൻ Wednesday, വ്യാഴം Thursday, വെള്ളി Friday, ശനി Saturday, ഞായർ Sunday. പറമ്പ് is the yard or land around the house. Mention a day only if she did. മുട്ട് is a knee, മുട്ട is an egg.",
-        style="Say it to her in warm, casual spoken Malayalam, the way a young Malayali talks to family at home. Use spoken forms (പറ്റില്ല, എന്താ, എവിടെയാ, കഴിച്ചോ, വരുവാ, ഇപ്പൊ) and the everyday English words Malayalis use (ഫോൺ, ഹോസ്പിറ്റൽ, ബസ്, ടിക്കറ്റ്), in Malayalam letters. Never use written, literary or news Malayalam. Never call her നീ, നിന്നെ or നിങ്ങൾ; leave the pronoun out, or say അമ്മമ്മ where a word is needed. A knee is കാൽമുട്ട് (മുട്ട is an egg). Write numbers as Malayalam words."),
+        days="തിങ്കൾ Monday, ചൊവ്വ Tuesday, ബുധൻ Wednesday, വ്യാഴം Thursday, വെള്ളി Friday, ശനി Saturday, ഞായർ Sunday. പറമ്പ് is the yard or land around the house. Mention a day only if the speaker did. മുട്ട് is a knee, മുട്ട is an egg. കറന്റ് is the electricity. ചേട്ടൻ is an older brother, ചേച്ചി an older sister, അമ്മായി an aunt. എന്തെടുക്കുവാ asks what someone is doing.",
+        style="Say it in warm, casual spoken Malayalam, the way Malayalis chat on the phone. Use spoken forms (പറ്റില്ല, എന്താ, എവിടെയാ, കഴിച്ചോ, വരുവാ, ഇപ്പൊ) and the everyday English words Malayalis use (ഫോൺ, ഹോസ്പിറ്റൽ, ബസ്, ടിക്കറ്റ്), in Malayalam letters. Never use written, literary or news Malayalam. Never say നീ, നിന്നെ or നിങ്ങൾ to the listener; leave the pronoun out. A knee is കാൽമുട്ട് (മുട്ട is an egg). Write every number in digits (20, 7:30, 500), exactly as heard."),
     "hi": dict(
         speech="everyday Hindi with some English words mixed in",
         days="कल is yesterday or tomorrow; decide from the verb and the conversation.",
-        style="Say it to her in warm, casual spoken Hindi, the way a young person talks to family at home. Use the everyday English words people use (फ़ोन, हॉस्पिटल, टिकट), in Devanagari, but keep Hindi day names. Never use formal, literary or news Hindi. Address her respectfully with आप verb forms. Do not guess the grandchild's gender when it can be avoided. Write numbers as Hindi words."),
+        style="Say it in warm, casual spoken Hindi, the way people chat on the phone. Use the everyday English words people use (फ़ोन, हॉस्पिटल, टिकट), in Devanagari, but keep Hindi day names. Never use formal, literary or news Hindi. Address the listener with आप verb forms. Avoid showing the speaker's gender when possible. Write every number in digits (20, 7:30, 500), exactly as heard."),
 }
 
 
@@ -69,13 +76,12 @@ class Interpreter:
             self.masks[lang] = mx.array(mask)
 
     def prompt(self, src, dst, history, line):
-        rules = LANGUAGE[dst if src == "en" else src]
-        name = NAMES[dst if src == "en" else src]
-        head = (FROM_ENGLISH if src == "en" else TO_ENGLISH).format(name=name, **rules)
-        said = "\n".join(("Grandchild: " if t.speaker == "en" else "Grandmother: ") + t.english
+        lang = dst if src == "en" else src
+        head = (FROM_ENGLISH if src == "en" else TO_ENGLISH).format(name=NAMES[lang], shared=SHARED, **LANGUAGE[lang])
+        said = "\n".join(("English speaker: " if t.speaker == "en" else NAMES[lang] + " speaker: ") + t.english
                          for t in history) or "(just started)"
         return self.tokenizer.apply_chat_template(
-            [{"role": "user", "content": f"{head}\n\nConversation so far:\n{said}\n\nHeard now: {line}"}],
+            [{"role": "user", "content": f"{head}\n\nConversation so far:\n{said}\n\nInterpret only this line, nothing from the conversation above: {line}"}],
             add_generation_prompt=True, enable_thinking=False)
 
     def prefix(self, src, dst):
@@ -93,32 +99,61 @@ class Interpreter:
             self.prefixes[src, dst] = a[:size], cache
         return self.prefixes[src, dst]
 
-    def translate(self, line, src, dst, history=(), cancelled=None):
+    def translate(self, line, src, dst, history=(), cancelled=None, said="", draft=""):
+        """The rest of the reply after `said`, which the listener already heard.
+
+        `draft` is the reply to an earlier, shorter version of this line. The
+        model checks all of it in one step, so only what changed costs time."""
         mx = self.mx
+        from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache
         shared, cache = self.prefix(src, dst)
         prompt = self.prompt(src, dst, history, line)
         if prompt[:len(shared)] == shared:
             cache, prompt = copy.deepcopy(cache), prompt[len(shared):]
         else:
-            from mlx_lm.models.cache import make_prompt_cache
             cache = make_prompt_cache(self.model)
-        mask, tokens = self.masks[dst], []
+        def encode(text):
+            return self.tokenizer.encode(text, add_special_tokens=False) if text else []
+        spoken = encode(said)
+        ahead = encode(" ".join(filter(None, (said, draft))))
+        ahead = ahead[len(spoken):] if ahead[:len(spoken)] == spoken else []
+        mask = self.masks[dst]
 
-        def step(inputs):
-            logits = self.model(inputs[None], cache=cache)[0, -1]
-            return mx.argmax(logits[:mask.size] + mask)
+        def choose(logits):
+            return mx.argmax(logits[..., :mask.size] + mask, axis=-1)
+        picks = choose(self.model(mx.array(prompt + spoken + ahead)[None], cache=cache)[0, -len(ahead) - 1:]).tolist()
+        agreed = next((i for i, token in enumerate(ahead) if picks[i] != token), len(ahead))
+        tokens, following = ahead[:agreed], picks[agreed]
+        if agreed < len(ahead):
+            trim_prompt_cache(cache, len(ahead) - agreed)
+
+        def step(token):
+            return choose(self.model(token.reshape(1, 1), cache=cache)[0, -1])
         # Compute the next token while Python handles the current one.
-        current = step(mx.array(prompt))
-        mx.async_eval(current)
+        current = mx.array(following)
         for _ in range(min(200, 30 + 6 * len(line.split()))):
             if cancelled and cancelled():
                 return ""
-            following = step(current[None])
-            mx.async_eval(following)
+            upcoming = step(current)
+            mx.async_eval(upcoming)
             token = current.item()
             if token in self.stops:
                 break
             tokens.append(token)
-            current = following
+            current = upcoming
         text = " ".join(self.tokenizer.decode(tokens).split()).strip('"“” ')
         return "" if not any(c.isalnum() for c in text) else text
+
+
+def repeats(thought, earlier):
+    """The model sometimes returns to what it already said when a line has
+    nothing new yet. Small differences in wording still count."""
+    def plain(text):
+        return "".join(c for c in text.casefold() if c.isalnum() or unicodedata.category(c)[0] == "M")
+    new = plain(thought)
+    return any(SequenceMatcher(None, new, plain(old)).ratio() > 0.75 for old in earlier)
+
+
+def sentences(text):
+    """Split a reply into the thoughts that can be spoken on their own."""
+    return [part for part in re.split(r"(?<=[.!?।…])\s+", text.strip()) if any(c.isalnum() for c in part)]

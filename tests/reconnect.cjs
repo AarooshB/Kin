@@ -2,14 +2,14 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const readline = require('node:readline').createInterface({input:process.stdin});
-const [,,me,family] = process.argv;
+const [,,me,guest] = process.argv;
 const replies = readline[Symbol.asyncIterator]();
 const ask = async command => { console.log('>' + command); return (await replies.next()).value; };
 (async()=>{
   const browser = await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
   try {
     const pages = [];
-    for (const link of [me,family]) {
+    for (const link of [me,guest]) {
       const page = await (await browser.newContext({viewport:{width:390,height:844}})).newPage();
       page.setDefaultTimeout(9000);
       await page.addInitScript(()=>{
@@ -25,40 +25,41 @@ const ask = async command => { console.log('>' + command); return (await replies
       await page.goto(link);
       await page.click('#voice');
       await page.waitForSelector('#stage');
+      await page.click('#cc');
       pages.push(page);
     }
-    const [grandchild,grandma] = pages;
+    const [caller,other] = pages;
     const connected = page => page.waitForFunction(()=>document.querySelector('#stage').dataset.link==='good' &&
       document.querySelector('#waiting') && document.querySelector('#status').textContent.match(/Connected|കണക്റ്റായി/));
     await Promise.all(pages.map(connected));
 
-    await ask('drop family');
-    await grandma.waitForSelector('#stage[data-link=lost]');
-    assert.equal(await grandma.isVisible('#lobby'),false,'sent back to the start');
+    await ask('drop guest');
+    await other.waitForSelector('#stage[data-link=lost]');
+    assert.equal(await other.isVisible('#lobby'),false,'sent back to the start');
     await Promise.all(pages.map(connected));
     console.log('Dropped caller returned without touching anything');
 
-    await ask('drop family');
-    await ask('reply family');
-    await grandma.waitForSelector('#speech:not(:empty)');
+    await ask('drop guest');
+    await ask('reply guest');
+    await other.waitForSelector('#speech:not(:empty)');
     console.log('Reply sent during the gap was played after it');
-    await grandma.waitForSelector('#interrupt',{state:'hidden'});
+    await other.waitForSelector('#interrupt',{state:'hidden'});
 
     await ask('drop me');
     await Promise.all(pages.map(connected));
 
-    await grandchild.evaluate(()=>talk(true));
-    await grandchild.waitForSelector('#mic.hearing');
+    await caller.evaluate(()=>talk(true));
+    await caller.waitForSelector('#mic.hearing');
     await ask('reply me');
-    await grandchild.waitForTimeout(1200);
-    assert.equal(await grandchild.innerText('#speech'),'','a reply started over the caller');
-    await grandchild.evaluate(()=>talk(false));
-    await grandchild.waitForSelector('#speech:not(:empty)',{timeout:2500});
+    await caller.waitForTimeout(1200);
+    assert.equal(await caller.innerText('#speech'),'','a reply started over the caller');
+    await caller.evaluate(()=>talk(false));
+    await caller.waitForSelector('#speech:not(:empty)',{timeout:2500});
     console.log('Reply waited until the caller finished speaking');
 
     await ask('end');
-    await grandma.waitForSelector('#lobby');
-    assert.match(await grandma.innerText('#error'),/ലിങ്ക്/);
+    await other.waitForSelector('#lobby');
+    assert.match(await other.innerText('#error'),/ലിങ്ക്/);
     console.log('Ended room stops reconnecting');
   } finally { await browser.close(); }
   process.exit(0);

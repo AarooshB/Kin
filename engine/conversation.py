@@ -1,4 +1,4 @@
-"""Spoken family-call phrases. Match whole turns so qualifiers survive."""
+"""Everyday spoken phrases. Match whole turns so qualifiers survive."""
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -8,11 +8,11 @@ from dataclasses import dataclass
 class Turn:
     speaker: str
     english: str
-    family: str
+    guest: str
     expires: float
 
     def text(self, language):
-        return self.english if language == 'en' else self.family
+        return self.english if language == 'en' else self.guest
 
 
 # English, Hindi, Malayalam. Keep respectful forms where a pronoun is needed.

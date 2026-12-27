@@ -8,6 +8,7 @@ import numpy as np
 
 from . import meaning
 from .listen import Listener
+from .meaning import repeats, sentences
 from .conversation import conversational, everyday, normalize_speech, topic
 from .quality import choose
 from .assets import MODELS, VOICES
@@ -44,6 +45,8 @@ class Translation:
     translated: str
     audio: bytes
     elapsed: float
+    complete: bool = True       # The line does not break off in mid-thought
+    draft: str = ""             # Not passed on yet. It speeds up the next attempt
 
 
 class Interpreter:
@@ -53,6 +56,11 @@ class Interpreter:
         self.voices = {lang: PiperVoice.load(MODELS / "voices" / (name + ".onnx"))
                        for lang, name in VOICES.items()}
         self.meaning = None
+        self.latest = None, ""
+        # MLX keeps freed buffers for reuse without a limit. Phrases of every
+        # length would let that grow to the size of the models themselves.
+        import mlx.core as mx
+        mx.set_cache_limit(2**29)
         if meaning.available():
             self.meaning = meaning.Interpreter()
         else:
@@ -76,7 +84,7 @@ class Interpreter:
                 sp.SentencePieceProcessor(model_file=str(path / "model.TGT")),
             )
 
-    def translate(self, text, src, dst, context=None, cancelled=None):
+    def translate(self, text, src, dst, context=None, cancelled=None, said="", draft=""):
         if (src == "en") == (dst == "en") or src not in TAGS or dst not in TAGS:
             raise ValueError("Select English with Malayalam or Hindi")
         if not self.meaning:
@@ -86,11 +94,11 @@ class Interpreter:
             return ""
         # Checked wording for common questions, with no model time. Short
         # answers such as "No" depend on what was asked.
-        if src == "en" and len(text.split()) > 2:
+        if src == "en" and len(text.split()) > 2 and not said:
             spoken = conversational(text, src, dst, None)
             if spoken:
                 return spoken
-        return everyday(self.meaning.translate(text, src, dst, context or (), cancelled), dst)
+        return everyday(self.meaning.translate(text, src, dst, context or (), cancelled, said, draft), dst)
 
     def translate_compact(self, text, src, dst, context=None):
         pair, opposite = ("en-indic", "indic-en") if src == "en" else ("indic-en", "en-indic")
@@ -147,8 +155,10 @@ class Interpreter:
         result = everyday(result, dst)
         return re.sub(r"\s+'\s*(s|ll|m|d|ve|re|t)\b", r"'\1", result)
 
-    def speak(self, text, lang):
-        return b"".join(chunk.audio_int16_bytes for chunk in self.voices[lang].synthesize(text))
+    def speak(self, text, lang, pace=1.0):
+        from piper_tts import SynthesisConfig
+        config = SynthesisConfig(length_scale=self.voices[lang].config.length_scale * pace)
+        return b"".join(chunk.audio_int16_bytes for chunk in self.voices[lang].synthesize(text, config))
 
     def recognize(self, pcm, lang):
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
@@ -166,7 +176,7 @@ class Interpreter:
         if lang != "en":
             text = self.listener.transcribe(np.pad(audio, (1600, 1600)), lang)
             # The other caller's English reached this microphone. Short borrowed
-            # words such as "okay" or "thank you" are hers.
+            # words such as "okay" or "thank you" are their own.
             words = re.findall(r"[^\W\d_]+", text)
             if len(words) > 2 and all(word.isascii() for word in words):
                 return ""
@@ -198,13 +208,46 @@ class Interpreter:
             return ""
         return result.text.strip()
 
-    def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None):
+    def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None,
+                said="", draft="", live=False, pace=1.0):
+        """Interpret one turn, or with `live` the part of it heard so far.
+
+        `said` was already passed on and is not repeated. While someone is still
+        talking only finished thoughts are returned. In Malayalam and Hindi the
+        word that turns a sentence into its opposite comes last, so a thought
+        counts as finished once the next one has begun."""
         started = time.monotonic()
         stopped = cancelled or (lambda: False)
+
+        def result(heard="", text="", audio=b"", complete=False, left=draft):
+            return Translation(heard, text, audio, time.monotonic() - started, complete, left)
+        if live and not self.meaning:
+            return result()
         heard = "" if stopped() else self.recognize(pcm, src)
-        translated = "" if stopped() else self.translate(heard, src, dst, context, cancelled)
-        speech = self.speak(translated, dst) if translated and synthesize and not stopped() else b""
-        return Translation(heard, translated, speech, time.monotonic() - started)
+        if stopped() or not heard or (live and len(heard.split()) < 3):
+            return result(heard)
+        # The words are often complete before the pause that ends them. The
+        # answer from a moment ago still holds if nothing has changed.
+        question = heard, src, dst, said, context
+        if self.latest[0] == question:
+            text = self.latest[1]
+        else:
+            text = self.translate(heard, src, dst, context, cancelled, said, draft).replace("...", "…")
+            if stopped():
+                return result(heard)
+            self.latest = question, text
+        thoughts = sentences(text)
+        if said:
+            earlier = sentences(said) + [old for turn in context or () for old in sentences(turn.text(dst))]
+            thoughts = [thought for thought in thoughts if not repeats(thought, earlier)]
+        complete = bool(thoughts) and "…" not in text and (self.meaning is not None or not said)
+        ready = thoughts
+        if live:
+            ready = thoughts[:-1]
+            ready = ready[:next((i for i, thought in enumerate(ready) if thought.endswith("…")), len(ready))]
+        speech = " ".join(ready).replace("…", "." if dst != "hi" else "।")
+        audio = self.speak(speech, dst, pace) if speech and synthesize and not stopped() else b""
+        return result(heard, speech, audio, complete, " ".join(thoughts[len(ready):]) if live else text)
 
     def warmup(self):
         self.recognize(self.sample("Hello, good morning.", "en"), "en")

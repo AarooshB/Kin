@@ -9,7 +9,7 @@ from engine.speech import Translation
 
 
 class Silent:
-    async def process(self, *args):
+    async def process(self, *args, **options):
         return Translation("", "", b"", 0)
 
 
@@ -20,7 +20,7 @@ async def run():
     room = controller.room
     tone = (6000 * np.sin(np.arange(22050) * 0.1)).astype("<i2").tobytes()
     proc = await asyncio.create_subprocess_exec(
-        "node", "tests/reconnect.cjs", room.link("me"), room.link("family"),
+        "node", "tests/reconnect.cjs", room.link("me"), room.link("guest"),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
     try:
         while line := (await proc.stdout.readline()).decode().rstrip():
@@ -32,8 +32,8 @@ async def run():
                 room.peers[role].abandon()
                 await asyncio.sleep(0.05)
             elif action == "reply":
-                src, dst = room.languages("family" if role == "me" else "me")
-                args = src, dst, False, Translation("heard", "ശരി" if dst == "ml" else "Okay", tone, 0)
+                src, dst = room.languages("guest" if role == "me" else "me")
+                args = src, dst, False, "ശരി" if dst == "ml" else "Okay", tone, 0
                 if role in room.peers:
                     await Room.play(room.peers[role], *args)
                 else:

@@ -125,13 +125,6 @@ const launch = async () => {
       document.addEventListener('click',()=>audio.resume(),true);
     },who === 'ml' && !laptop);
     await p.goto(link);
-    assert.equal(await p.isVisible('#voiceChoice'),who === 'me');
-    if (who === 'me') {
-      assert.equal(await p.isChecked('#original'),false);
-      await p.check('#original');
-      assert.equal(await p.isVisible('#testVoice'),false);
-      await p.uncheck('#original');
-    }
     if (!online) await p.screenshot({path:folder+'/'+who+'.png'});
     if (!online) {
       if (laptop) {
@@ -160,6 +153,8 @@ const launch = async () => {
     }
     await p.click('#join');
     await p.waitForSelector('#stage');
+    assert.equal(await p.getAttribute('#cc','aria-pressed'),'false','captions must start off');
+    assert.equal(await p.isVisible('#captions'),false);
     return p;
   }
   try {
@@ -196,15 +191,15 @@ const launch = async () => {
           value:{writeText:async link=>{window.invitation=link;}}
         });
       });
-      for (const [button,role] of [['#copy','family'],['#copyEnglish','me']]) {
+      for (const [button,role] of [['#copy','guest'],['#copyEnglish','me']]) {
         await admin.click(button);
         assert.ok(await admin.evaluate(link=>window.invitation===link,links[role]),
           'Incorrect invitation for '+role);
       }
-      assert.ok(links.me !== links.family);
+      assert.ok(links.me !== links.guest);
       if (online) {
-        assert.equal(new URL(links.family).protocol,'https:');
-        assert.equal(new URL(links.me).origin,new URL(links.family).origin);
+        assert.equal(new URL(links.guest).protocol,'https:');
+        assert.equal(new URL(links.me).origin,new URL(links.guest).origin);
       }
       const me = await joinDevice(android,links.own,'me',lang === 'ml');
       assert.equal(await me.evaluate(()=>document.documentElement.lang),'en');
@@ -212,7 +207,7 @@ const launch = async () => {
       // Simulate the OS taking the host microphone during WhatsApp sharing.
       await me.evaluate(()=>{window.micTrack.stop(); document.dispatchEvent(new Event('visibilitychange'));});
       await me.waitForFunction(()=>window.captures===2);
-      const them = await joinDevice(ios,links.family,lang);
+      const them = await joinDevice(ios,links.guest,lang);
       assert.equal(await them.evaluate(()=>document.documentElement.lang),lang);
       await me.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
       for(const p of [me,them]) await p.waitForFunction(()=>document.getElementById('remote').naturalWidth>0);
@@ -232,15 +227,26 @@ const launch = async () => {
         return p.evaluate(samples => window.say(samples),Array.from(new Int16Array(raw.buffer,raw.byteOffset,raw.byteLength/2)));
       }
       const englishReply = lang==='ml' ? /fine|well|okay|good/i : /how are you/i;
-      const familyReply = lang==='ml' ? /നാളെ/ : /कल/;
+      const guestReply = lang==='ml' ? /നാളെ/ : /कल/;
       const count = p => p.evaluate(()=>window.received);
       const waitUntilQuiet = p => p.waitForFunction(()=>document.getElementById('interrupt').hidden);
       const received = (p,n) => p.waitForFunction(n=>window.received===n,n);
+      // Without captions nothing covers the picture, and the voice still plays.
+      await speak(me,'en');
+      await received(them,1);
+      assert.equal(await them.isVisible('#captions'),false,'a caption appeared without being asked for');
+      if (!online) await them.screenshot({path:folder+'/'+lang+'-plain.png'});
+      await waitUntilQuiet(them);
+      await them.waitForTimeout(900);
+      await Promise.all([me,them].map(p=>p.evaluate(()=>{window.received=0; window.rendered=[]; window.replyEnergy={};})));
+      for (const p of [me,them]) await p.click('#cc');
       console.log('Testing English on Chromium to',lang,'on WebKit');
       await speak(me,'en');
       await received(them,1);
       await them.waitForSelector('#speech:not(:empty)');
-      assert.match(await them.innerText('#speech'), familyReply);
+      assert.match(await them.innerText('#speech'), guestReply);
+      const strip = await them.locator('#captions').boundingBox();
+      assert.ok(strip.height < 90,'the caption covers the picture');
       if (lang === 'ml') {
         assert.deepEqual(await them.evaluate(()=>window.during),{mic:'live',session:'play-and-record'});
         console.log('Desktop English to mobile Malayalam, microphone remained live');
@@ -264,17 +270,11 @@ const launch = async () => {
       assert.equal(await them.evaluate(()=>window.playedCaptions.length),1);
       await them.waitForSelector('#speech:empty',{state:'attached',timeout:4000});
       assert.equal(await them.innerText('#speech'),'');
-      await them.click('#recent');
-      assert.match(await them.innerText('#recentLines'),familyReply);
-      await them.click('#larger');
-      assert.equal(await them.getAttribute('#larger','aria-pressed'),'true');
-      await them.click('#larger');
-      await them.click('#recent');
       assert.equal(await them.isVisible('#captions'),false);
       await them.waitForSelector('#micCheck[data-state=detected]');
       await waitUntilQuiet(me);
       await me.waitForTimeout(1200);
-      await admin.waitForFunction(()=>['meCheck','familyCheck'].every(id=>{
+      await admin.waitForFunction(()=>['meCheck','guestCheck'].every(id=>{
         const msg=document.getElementById(id).textContent;
         return msg.includes('Speech received') && msg.includes('Voice reached output');
       }));
@@ -311,7 +311,7 @@ const launch = async () => {
       const incoming = await me.innerText('#speech'), outgoing = await them.innerText('#speech');
       console.log(lang, 'Both callers spoke over live playback', incoming,'/',outgoing);
       assert.match(incoming,lang === 'ml' ? /tomorrow/i : englishReply);
-      assert.match(outgoing,lang === 'ml' ? /രാവിലെ|ഭക്ഷണം/ : familyReply);
+      assert.match(outgoing,lang === 'ml' ? /രാവിലെ|ഭക്ഷണം/ : guestReply);
       if (!online) await them.screenshot({path:folder+'/'+lang+'-active.png'});
       await waitUntilQuiet(them);
       await waitUntilQuiet(me);
@@ -352,7 +352,10 @@ const launch = async () => {
       await received(me,5);
       assert.equal(await me.innerText('#speech'),'');
       assert.equal(await them.evaluate(()=>Promise.race([window.utteranceDone,Promise.resolve(false)])),false);
-      await me.locator('#speech').filter({hasText:englishReply}).waitFor();
+      await me.locator('#speech').filter({hasText:englishReply}).waitFor().catch(async e=>{
+        console.log('Captions so far',await me.evaluate(()=>window.playedCaptions),await them.innerText('#hint'));
+        throw e;
+      });
       if (!online) await me.screenshot({path:folder+'/'+lang+'-subtitles.png'});
       await me.waitForTimeout(1200);
       assert.equal(await count(me),5,'unexpected additional speech after the original voice');
@@ -363,7 +366,7 @@ const launch = async () => {
       // The other direction must still deliver spoken translations.
       await them.waitForSelector('#speech:empty',{state:'attached'});
       await speak(me,'en');
-      await them.locator('#speech').filter({hasText:familyReply}).waitFor();
+      await them.locator('#speech').filter({hasText:guestReply}).waitFor();
       await them.waitForSelector('#interrupt');
       await waitUntilQuiet(them);
       assert.equal(await me.evaluate(()=>window.captures),2);
@@ -438,7 +441,7 @@ const launch = async () => {
     }
     assert.deepEqual(await admin.evaluate(()=>window.sinks),['loop','speakers']);
     assert.match(await admin.innerText('#theirs'), /fine|well|okay|good/i);
-    assert.equal(await admin.innerText('#mine'),'Sent to Grandma');
+    assert.equal(await admin.innerText('#mine'),'Sent');
     console.log('Simulated WhatsApp Web routing passed');
     await admin.click('#stop');
     await admin.waitForSelector('#form');

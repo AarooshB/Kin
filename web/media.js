@@ -14,7 +14,7 @@ function join(...arrays) {
 
 export function invite(url) {
   const [role, lang, secret] = new URL(url).hash.slice(1).split('.');
-  if (!['me', 'family'].includes(role) || !['hi','ml'].includes(lang) ||
+  if (!['me', 'guest'].includes(role) || !['hi','ml'].includes(lang) ||
       !/^[A-Za-z0-9_-]{43}$/.test(secret || '')) throw Error('invite');
   const bytes = atob(secret.replace(/-/g, '+').replace(/_/g, '/') + '=');
   return {role, lang, key: Uint8Array.from(bytes, c => c.charCodeAt(0))};
@@ -131,7 +131,7 @@ export class Channel {
       if (message.type === 'translation') {
         // A caption and its next audio frame form one listener-only message.
         this.caption = message.language === this.language && message.source === this.otherLanguage
-          ? message.text : null;
+          ? message : null;
         return;
       }
       if (message.type === 'joined') {
@@ -146,7 +146,7 @@ export class Channel {
     }
     if ((type === 's' || type === 'S') && this.caption) {
       const samples = type === 'S' ? decode(bytes) : new Int16Array(bytes.buffer);
-      this.event({type:'sound', samples, text:this.caption});
+      this.event({type:'sound', samples, text:this.caption.text, turn:this.caption.turn});
       this.caption = null;
     }
     if (type === 'R' && this.language === 'en') this.event({type:'original',samples:decode(bytes)});

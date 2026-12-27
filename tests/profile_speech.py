@@ -53,7 +53,7 @@ def flame(times):
         svg.append(f'<g><title>{label}</title><rect x="{x}" y="{y}" width="{w}" height="27" fill="{color}" stroke="white"/>')
         if len(label) > w/7.5-1:
             label = key[-1] if len(key[-1]) < w/7.5-1 else ""
-        svg.append(f'<text x="{x+3}" y="{y+18}" font-family="monospace" font-size="12">{label[:max(0,int(w/7.5)-1)]}</text></g>')
+        svg.append(f'<text x="{x+3}" y="{y+18}" font-guest="monospace" font-size="12">{label[:max(0,int(w/7.5)-1)]}</text></g>')
         for child in times:
             if child[:-1] == key:
                 x += draw(child,x)

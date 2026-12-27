@@ -235,7 +235,7 @@ class Controller:
             me = self.room.peers.get("me")
             if me:
                 with contextlib.suppress(ConnectionError):
-                    await me.event("invite", invite=self.room.link("family"))
+                    await me.event("invite", invite=self.room.link("guest"))
         except (OSError, TimeoutError, RuntimeError):
             self.error = "The phone link couldn’t connect. You can still join on this Mac and retry the link."
             if self.tunnel:
@@ -306,7 +306,7 @@ class Controller:
                     state["own"] = self.room.link("me", self.admin)
                     if self.room.origin:
                         me = self.room.link("me")
-                        state.update(me=me, family=self.room.link("family"), qr=qr(me))
+                        state.update(me=me, guest=self.room.link("guest"), qr=qr(me))
             return web.json_response(state)
 
     def app(self, admin):

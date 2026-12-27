@@ -1,13 +1,17 @@
-"""Two-person room with optional live family audio for the English listener."""
+"""Two-person room that interprets while people are still talking.
+
+Each caller has one task that follows their speech. Finished thoughts are passed
+on mid-turn, the rest as soon as a pause shows that the line is complete."""
 import asyncio
 import base64
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from functools import partial
 import json
 import logging
 import re
 import secrets
-import threading
 import time
 
 from aiohttp import web, WSMsgType
@@ -30,7 +34,7 @@ class Phrases:
     A pause only ends the turn after `patience` frames, so a breath does not cut
     someone off. `guess` holds the turn as soon as a pause begins, which lets the
     translation start early. It returns to None if they carry on talking."""
-    HINT = 8        # 160 ms
+    HINT = 6        # 120 ms
     LONG = 400      # After 8 seconds take the next brief pause.
     LIMIT = 600     # 12 seconds, one recognizer window
 
@@ -105,25 +109,27 @@ class Worker:
     async def start(self):
         await asyncio.get_running_loop().run_in_executor(self.pool, self.load)
 
-    async def process(self, *args):
-        return await asyncio.get_running_loop().run_in_executor(self.pool, self.engine.process, *args)
+    async def process(self, *args, **options):
+        return await asyncio.get_running_loop().run_in_executor(
+            self.pool, partial(self.engine.process, *args, **options))
 
 
 def token(key):
     return base64.urlsafe_b64encode(key).decode().rstrip("=")
 
 
-class Guess:
-    """A translation started during a pause, before the turn has ended."""
-    def __init__(self, worker, audio, src, dst, voice, history):
-        self.audio, self.voice = audio, voice
-        self.stopped = threading.Event()
-        self.task = asyncio.create_task(worker.process(
-            audio, src, dst, voice, history, self.stopped.is_set))
-        self.task.add_done_callback(lambda task: task.cancelled() or task.exception())
-
-    def drop(self):
-        self.stopped.set()
+@dataclass
+class Speech:
+    """What has been understood and passed on of the turn being spoken."""
+    number: int = 0
+    heard: str = ""
+    said: list = field(default_factory=list)
+    draft: str = ""
+    reached: int = 0            # Frames covered by the last live attempt
+    announced: bool = False
+    pause: bytes = None         # The audio up to this pause, once interpreted
+    result: object = None
+    passed: bool = False        # `result` has been passed on
 
 
 class Peer:
@@ -134,9 +140,11 @@ class Peer:
         self.device = None          # Set by browsers that ping and compress audio
         self.seen = time.monotonic()
         self.vad = Phrases()
-        self.guess = None
         self.waiting = deque()
-        self.queued = self.talking = False
+        self.turn = Speech()
+        self.work = asyncio.Event()
+        self.interpreter = None
+        self.playing = 0            # When this caller will have heard everything
         self.generation = 0
         self.muted = False
         self.original = False
@@ -207,15 +215,15 @@ class Peer:
         self.vad = Phrases(self.vad.patience)
         self.waiting.clear()
         self.generation += 1
-        self.talking = False
-        if self.guess:
-            self.guess.drop()
-            self.guess = None
+        self.turn = Speech(self.turn.number + 1)
 
 
 class Room:
     MEMORY = 180        # Seconds that a turn helps to interpret the next ones
     REJOIN = 30         # Seconds to hold translations for a dropped caller
+    START = 50          # Frames of speech before the first live attempt, 1 second
+    STEP = 16           # New frames before the next one, 320 ms
+    SETTLED = 11        # Pause after a complete thought, 220 ms
 
     def __init__(self, worker, language):
         if language not in ("ml", "hi"):
@@ -223,13 +231,11 @@ class Room:
         self.worker = worker
         self.language = language
         self.origin = None
-        self.keys = {role: AESGCM.generate_key(bit_length=256) for role in ("me", "family")}
+        self.keys = {role: AESGCM.generate_key(bit_length=256) for role in ("me", "guest")}
         self.peers = {}
-        self.jobs = set()
         self.history = deque(maxlen=8)
         self.dropped = {}
-        self.missed = {"me": deque(maxlen=4), "family": deque(maxlen=4)}
-        self.delivery = asyncio.Lock()
+        self.missed = {"me": deque(maxlen=12), "guest": deque(maxlen=12)}
         self.closed = False
         self.last_active = time.monotonic()
 
@@ -243,8 +249,6 @@ class Room:
         self.closed = True
         for missed in self.missed.values():
             missed.clear()
-        for job in list(self.jobs):
-            job.cancel()
         for peer in list(self.peers.values()):
             peer.drop_speech()
         await asyncio.gather(*(peer.ws.close(code=4000, message=b"Room closed")
@@ -262,107 +266,137 @@ class Room:
     def languages(self, role):
         return ("en", self.language) if role == "me" else (self.language, "en")
 
-    def guess(self, role, peer, other):
-        """Keep one early translation in step with the current pause."""
-        audio = peer.vad.guess
-        if peer.guess and peer.guess.audio is not audio and peer.guess.audio not in peer.waiting:
-            peer.guess.drop()
-            peer.guess = None
-        if audio and not peer.guess and not peer.waiting and other:
-            self.expire_turns()
-            peer.guess = Guess(self.worker, audio, *self.languages(role), not other.original, tuple(self.history))
+    async def interpret(self, role, peer):
+        """Follow one caller's speech for as long as they are connected."""
+        while not self.closed:
+            peer.work.clear()
+            generation = peer.generation
+            try:
+                busy = await self.advance(role, peer)
+            except ConnectionError:
+                busy = False
+            except Exception:
+                log.exception("Speech error")
+                if peer.generation == generation:
+                    peer.waiting.clear()
+                    peer.turn = Speech(peer.turn.number + 1)
+                await peer.event("error")
+                busy = False
+            if not busy:
+                await peer.work.wait()
 
-    async def heard(self, role, peer, other, phrase):
-        peer.speech_seen = True
-        peer.waiting.append(phrase)
-        while len(peer.waiting) > 1 and sum(map(len, peer.waiting)) > 50 * 24 * FRAME:
-            peer.waiting.popleft()
-            await peer.event("busy")
-        await peer.event("working")
-        if not peer.queued:
-            peer.queued = True
-            job = asyncio.create_task(self.deliver(role, peer, peer.generation, bool(other and other.original)))
-            self.jobs.add(job)
-            job.add_done_callback(self.jobs.discard)
-
-    async def deliver(self, role, peer, generation, original):
-        # Take the snapshot after the previous translation has been delivered.
-        # The ML worker is single-threaded already.
-        async with self.delivery:
-            peer.queued = False
+    async def advance(self, role, peer):
+        """Do the most urgent piece of work. Return False when there is none."""
+        turn, pause = peer.turn, peer.vad.guess
+        if peer.waiting:
             # Join what piled up while the translator was occupied. A longer
             # stretch is quicker to handle than its parts and reads better.
-            turn = []
-            while peer.waiting and sum(map(len, turn)) + len(peer.waiting[0]) <= Phrases.LIMIT * FRAME:
-                turn.append(peer.waiting.popleft())
-            if turn:
-                await self.deliver_next(role, peer, generation, original, turn)
-            if peer.waiting and not peer.queued:
-                peer.queued = True
-                job = asyncio.create_task(self.deliver(role, peer, peer.generation, original))
-                self.jobs.add(job)
-                job.add_done_callback(self.jobs.discard)
-
-    async def deliver_next(self, role, peer, generation, original, turn):
-        listener = "family" if role == "me" else "me"
-        src, dst = self.languages(role)
-
-        def current():
-            other = self.peers.get(listener)
-            return (not self.closed and peer.generation == generation
-                    and (other.original == original if other else self.rejoining(listener)))
-        guess, peer.guess = peer.guess, None
-        try:
-            if not current():
-                return
-            self.expire_turns()
-            history = tuple(self.history)
-            if guess and len(turn) == 1 and guess.audio is turn[0] and guess.voice != original:
-                result = await guess.task
-                guess = None
-            else:
-                result = await self.worker.process(b"".join(turn), src, dst, not original, history)
-            if not current():
-                return
-            if not result.translated or (not original and not result.audio):
+            parts = [peer.waiting.popleft()]
+            while turn.pause is not parts[0] and peer.waiting and sum(map(len, parts)) + len(peer.waiting[0]) <= Phrases.LIMIT * FRAME:
+                parts.append(peer.waiting.popleft())
+            generation = peer.generation
+            if turn.pause is not parts[0]:
+                await self.understand(role, peer, b"".join(parts), lambda: False)
+            if peer.generation != generation:
+                return True
+            if not turn.passed and turn.result:
+                await self.deliver(role, peer, turn)
+            self.finish(role, turn)
+            if not turn.said:
                 await peer.event("unclear")
-                return
-            english, family = ((result.heard, result.translated) if src == "en"
-                               else (result.translated, result.heard))
-            self.history.append(Turn(src, english, family, time.monotonic() + self.MEMORY))
-            asyncio.get_running_loop().call_later(self.MEMORY + 0.01, self.expire_turns)
-            other = self.peers.get(listener)
-            if other:
-                await self.play(other, src, dst, original, result)
-                await peer.event("sent")
-            else:
-                self.missed[listener].append((time.monotonic() + self.REJOIN, src, dst, original, result))
-        except (ConnectionError, asyncio.CancelledError):
+            peer.turn = Speech(turn.number + 1)
+            return True
+        if pause is not None:
+            if turn.pause is not pause:
+                await self.understand(role, peer, pause, lambda: peer.vad.guess is not pause and
+                                      not any(phrase is pause for phrase in peer.waiting))
+                return True
+            if not turn.passed and turn.result.complete and peer.vad.quiet >= self.SETTLED:
+                await self.deliver(role, peer, turn)
+                return True
+            return False
+        frames = len(peer.vad.active)
+        if peer.vad.spoken and frames >= max(self.START, turn.reached + self.STEP):
+            turn.reached = frames
+            await self.understand(role, peer, b"".join(peer.vad.active),
+                                  lambda: peer.vad.guess is not None or bool(peer.waiting), live=True)
+            if turn.result and turn.result.translated and peer.turn is turn:
+                await self.deliver(role, peer, turn)
+            return True
+        return False
+
+    async def understand(self, role, peer, audio, outdated, live=False):
+        turn, generation = peer.turn, peer.generation
+        listener = "guest" if role == "me" else "me"
+        other = self.peers.get(listener)
+        turn.result, turn.pause, turn.passed = None, None, False
+        if not other and not self.rejoining(listener):
             return
-        except Exception:
-            log.exception("Speech error")
-            await peer.event("error")
-        finally:
-            if guess:
-                guess.drop()
+        if not live and not turn.announced:
+            turn.announced = True
+            await peer.event("working")
+        self.expire_turns()
+        # Speak a little faster while the listener is behind.
+        behind = other.playing - time.monotonic() if other else 0
+        result = await self.worker.process(
+            audio, *self.languages(role), not (other and other.original), tuple(self.history),
+            lambda: self.closed or peer.generation != generation or outdated(),
+            said=" ".join(turn.said), draft=turn.draft, live=live,
+            pace=1.0 if behind < 1 else 0.88 if behind < 3 else 0.78)
+        if peer.generation != generation:
+            return
+        if not live:
+            turn.pause = audio
+        turn.result, turn.draft = result, result.draft
+        turn.heard = result.heard or turn.heard
+
+    async def deliver(self, role, peer, turn):
+        """Pass on what is new. The speaker only learns that it was sent."""
+        result, turn.passed = turn.result, True
+        listener = "guest" if role == "me" else "me"
+        src, dst = self.languages(role)
+        other = self.peers.get(listener)
+        original = bool(other and other.original)
+        if self.closed or not result.translated or (not original and not result.audio):
+            return
+        turn.said.append(result.translated)
+        turn.draft = result.draft if result.draft != result.translated else ""
+        text = " ".join(turn.said) if original else result.translated
+        reply = src, dst, original, text, result.audio, turn.number
+        if other:
+            await self.play(other, *reply)
+            await peer.event("sent")
+        elif self.rejoining(listener):
+            self.missed[listener].append((time.monotonic() + self.REJOIN, *reply))
+
+    def finish(self, role, turn):
+        """Remember a whole turn. It helps to interpret the next ones."""
+        if turn.said and not self.closed:
+            src, _ = self.languages(role)
+            said = " ".join(turn.said)
+            english, guest = (turn.heard, said) if src == "en" else (said, turn.heard)
+            self.history.append(Turn(src, english, guest, time.monotonic() + self.MEMORY))
+            asyncio.get_running_loop().call_later(self.MEMORY + 0.01, self.expire_turns)
 
     @staticmethod
-    async def play(other, src, dst, original, result):
+    async def play(other, src, dst, original, text, audio, turn):
         # The speaker gets only delivery status. Keep the words and voice
         # on the listener's connection, with an explicit direction.
         if original:
-            await other.event("subtitle", source=src, language=dst, text=result.translated)
+            await other.event("subtitle", source=src, language=dst, text=text, turn=turn)
         else:
             other.output_state = "sent"
-            await other.event("translation", source=src, language=dst, text=result.translated)
-            await other.sound(b"s", result.audio)
+            other.playing = max(other.playing, time.monotonic()) + len(audio) / 44100
+            await other.event("translation", source=src, language=dst, text=text, turn=turn)
+            await other.sound(b"s", audio)
 
     async def connected(self, role, peer):
-        other_role = "family" if role == "me" else "me"
+        other_role = "guest" if role == "me" else "me"
         src, _ = self.languages(role)
-        # Older callers pause for longer between words.
+        # Malayalam and Hindi sentences tend to have longer pauses inside them.
         peer.vad = Phrases(28 if role == "me" else 35)
-        invite = self.link("family") if role == "me" else None
+        peer.interpreter = asyncio.create_task(self.interpret(role, peer))
+        invite = self.link("guest") if role == "me" else None
         await peer.event("joined", language=src, invite=invite)
         other = self.peers.get(other_role)
         if other:
@@ -433,15 +467,15 @@ class Room:
                 # listener can request this stream, never the reverse.
                 pcm = decode(packet[1:]) if kind == b"A" else packet[1:]
                 phrases = list(peer.vad.feed(pcm))
-                if role == "family" and other and other.original:
+                if role == "guest" and other and other.original:
                     await other.sound(b"r", pcm)
-                for phrase in phrases:
-                    await self.heard(role, peer, other, phrase)
-                self.guess(role, peer, other)
-                talking = peer.vad.spoken and peer.vad.guess is None
-                if talking and not peer.talking and other and other.device:
-                    await other.event("speaking")
-                peer.talking = talking
+                if phrases:
+                    peer.speech_seen = True
+                    peer.waiting.extend(phrases)
+                    while len(peer.waiting) > 1 and sum(map(len, peer.waiting)) > 50 * 24 * FRAME:
+                        peer.waiting.popleft()
+                        await peer.event("busy")
+                peer.work.set()
 
     async def leave(self, role, peer):
         if self.peers.get(role) is not peer:
@@ -490,4 +524,6 @@ class Room:
         finally:
             await self.leave(role, peer)
             peer.writer.cancel()
+            if peer.interpreter:
+                peer.interpreter.cancel()
         return ws

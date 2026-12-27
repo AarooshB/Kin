@@ -1,4 +1,4 @@
-"""Grandma's speech to text. SraVaani 1.5 runs on the Apple Neural Engine.
+"""Malayalam and Hindi speech to text. SraVaani 1.5 runs on the Apple Neural Engine.
 
 It was trained on spontaneous Indian speech and writes the English words that
 people mix into Malayalam and Hindi. Audio is mono float32 at 16 kHz."""

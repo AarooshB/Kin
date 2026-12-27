@@ -97,7 +97,7 @@ export class PhoneVoice {
   }
   receive(reply) {
     reply.arrived = performance.now();
-    if (this.queue.length >= 8) this.queue.shift();
+    if (this.queue.length >= 24) this.queue.shift();
     this.queue.push(reply);
     this.next();
   }
@@ -127,7 +127,7 @@ export class PhoneVoice {
     this.active = reply;
     this.starting = true;
     this.blocked = false;
-    if (!reply.preview) this.last = reply;
+    if (!reply.preview && !reply.whole && !reply.kept) this.keep(reply);
     try {
       if (!this.running) await this.enable();
       if (generation !== this.generation) return;
@@ -176,7 +176,21 @@ export class PhoneVoice {
     this.next();
     this.update();
   }
+  // A turn arrives in several pieces. Replay all of it, not the last piece.
+  keep(reply) {
+    reply.kept = true;
+    const last = this.last;
+    if (last && last.turn !== null && last.turn === reply.turn) {
+      const samples = new Int16Array(last.samples.length + reply.samples.length);
+      samples.set(last.samples);
+      samples.set(reply.samples,last.samples.length);
+      this.last = {turn:reply.turn, whole:true, samples, text:last.text + ' ' + reply.text};
+    } else this.last = {turn:reply.turn, whole:true, samples:reply.samples, text:reply.text};
+  }
+  endTurn() {
+    if (this.last) this.last.turn = null;
+  }
   replay() {
-    if (this.last) this.start(this.last);
+    if (this.last) this.start({...this.last});
   }
 }

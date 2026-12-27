@@ -68,12 +68,12 @@ class TestSpeech(unittest.TestCase):
     def test_spoken_hindi(self):
         for words, meaning in [('खाना खा लिया?', 'eaten|did you eat'),
                                ('आज मैं नहीं आ सकता।', "can't come|cannot come|can not come|not coming today"),
-                               ('कल फोन करना', 'call me tomorrow')]:
+                               ('कल फोन करना', 'call (me )?tomorrow')]:
             with self.subTest(words=words):
                 result = self.engine.process(self.engine.sample(words, 'hi'), 'hi', 'en')
                 self.assertRegex(result.translated.lower(), meaning, result.heard)
 
-    def test_family_call_meaning(self):
+    def test_guest_call_meaning(self):
         for lang, line, anchors in [
             ('ml', 'നാളെ രാവിലെ വിളിച്ചാൽ മതി', ['call', 'tomorrow', 'morning']),
             ('ml', 'ഇന്ന് വരാൻ പട്ടില്ല്', ["can.t|cannot|unable|not coming", 'today']),

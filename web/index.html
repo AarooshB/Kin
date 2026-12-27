@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kin · Family calls</title>
+<title>Kin · Translated calls</title>
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
 </head>
 <body class="desktop">
@@ -13,28 +13,28 @@
     <div class="directions">
       <div><b>You</b><span>English</span></div>
       <svg viewBox="0 0 48 24" aria-label="Translated both ways"><path d="M3 7h42l-6-5M45 17H3l6 5"/></svg>
-      <div><b>Grandma</b><span id="herLanguage">Malayalam</span></div>
+      <div><b>Them</b><span id="theirLanguage">Malayalam</span></div>
     </div>
   </aside>
   <section>
     <div id="form">
-      <h1>Call Grandma</h1>
-      <p>Speak English. Grandma hears her language. You can hear English or listen to her voice with English subtitles.</p>
-      <fieldset><legend>Grandma speaks</legend>
+      <h1>Start a translated call</h1>
+      <p>You speak English and they speak their language. Each of you hears the other in your own, a moment behind.</p>
+      <fieldset><legend>They speak</legend>
         <div class="choices">
           <label><input type="radio" name="language" value="ml" checked> Malayalam <span lang="ml" aria-hidden="true">മലയാളം</span></label>
           <label><input type="radio" name="language" value="hi"> Hindi <span lang="hi" aria-hidden="true">हिन्दी</span></label>
         </div>
       </fieldset>
       <h3>Join from a laptop or phone</h3>
-      <p class="small">Open your English link here or scan it with a phone. Send Grandma her own link in WhatsApp.</p>
+      <p class="small">Open your English link here or scan it with a phone. Send them their own link in WhatsApp.</p>
       <button class="primary" id="create">Create call links</button>
       <button class="subtle" id="desktop">Use WhatsApp Web on this Mac</button>
       <p class="note" id="privacy">Call links use a temporary Cloudflare tunnel. Audio and video pass through this Mac. Kin doesn’t save recordings.</p>
     </div>
     <div id="phones" hidden>
-      <h1>Join your family call</h1>
-      <p>Send Grandma her invitation, then join on this Mac or your phone.</p>
+      <h1>Join your call</h1>
+      <p>Send their invitation, then join on this Mac or your phone.</p>
       <div id="preparing" hidden>
         <strong id="linkStatus">Preparing your shareable links…</strong>
         <span id="elapsed"></span>
@@ -46,7 +46,7 @@
         <button class="subtle" id="alternate">Use localhost.run for this call</button>
       </div>
       <div id="shareLinks" hidden>
-        <h3>Send Grandma her invitation</h3>
+        <h3>Send their invitation</h3>
         <button class="primary" id="copy">Copy Malayalam invitation</button>
         <p id="copied" role="status"></p>
         <input id="manual" readonly hidden aria-label="Call invitation">
@@ -60,8 +60,8 @@
           <div role="status">
             <p id="meState">You · English</p>
             <span class="checkState" id="meCheck">Waiting to join</span>
-            <p id="familyState">Grandma</p>
-            <span class="checkState" id="familyCheck">Waiting to join</span>
+            <p id="guestState">Them</p>
+            <span class="checkState" id="guestCheck">Waiting to join</span>
           </div>
         </div>
       </div>
@@ -69,7 +69,7 @@
     </div>
     <div id="bridge" hidden>
       <h1>WhatsApp Web</h1>
-      <p class="small">For Chrome on this Mac only. Wear headphones and tell her you’re using translation.</p>
+      <p class="small">For Chrome on this Mac only. Wear headphones and tell them you’re using translation.</p>
       <ol>
         <li>Install <a href="https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg">BlackHole 2ch</a> once and restart. Leave your Mac’s default input and output on real devices.</li>
         <li>Start a video call in <a href="https://web.whatsapp.com/" rel="noopener" target="_blank">WhatsApp Web</a>. In the call settings, use <b>BlackHole 2ch</b> as its microphone.</li>
@@ -77,8 +77,8 @@
       </ol>
       <button class="primary" id="connect">Connect WhatsApp tab</button>
       <section id="live" hidden>
-        <strong>Grandma · English captions</strong>
-        <p id="theirs" aria-live="polite">Listening for Grandma…</p>
+        <strong>What they said, in English</strong>
+        <p id="theirs" aria-live="polite">Listening…</p>
         <p id="mine" role="status"></p>
       </section>
       <p class="note">To return to ordinary calls, stop here and switch WhatsApp’s microphone back. Stop translation before opening another chat.</p>

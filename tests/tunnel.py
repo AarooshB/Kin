@@ -20,22 +20,22 @@ async def check_current():
             state = await r.json()
         if not state.get("published") or state.get("mode") != "phones" or state.get("local"):
             raise RuntimeError("No verified external phone link yet")
-        family = urlsplit(state["family"])
+        guest = urlsplit(state["guest"])
         me = urlsplit(state["me"])
-        assert family.scheme == me.scheme == "https" and family.netloc == me.netloc
-        assert family.path == me.path == "/call"
-        for role, url in [("family",family), ("me",me)]:
+        assert guest.scheme == me.scheme == "https" and guest.netloc == me.netloc
+        assert guest.path == me.path == "/call"
+        for role, url in [("guest",guest), ("me",me)]:
             assert url.fragment.startswith(role+"."+state["language"]+".")
         # Keep both private fragments on this Mac. Do not authenticate, play
         # media, send a transcript or disrupt any existing participants.
-        origin = "https://" + family.netloc
+        origin = "https://" + guest.netloc
         for asset in ["call.html","call.js","voice.js","media.js","capture.js","style.css"]:
             path = "call" if asset == "call.html" else asset
             async with client.get(origin + "/" + path, allow_redirects=False) as r:
                 assert r.status == 200 and await r.read() == (WEB / asset).read_bytes(), asset
         async with client.post(origin + "/control", allow_redirects=False) as r:
             assert r.status in (404,405)
-        for role in ("me","family"):
+        for role in ("me","guest"):
             async with client.ws_connect(origin + "/stream/" + role, origin=origin) as ws:
                 assert len(await ws.receive_bytes(timeout=10)) == 24
         print("Verified public HTTPS assets, both WebSocket endpoints and private setup isolation.")

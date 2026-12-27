@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kin · Family video call</title>
+<title>Kin · Video call</title>
 <link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
 </head>
 <body class="phone">
@@ -11,12 +11,8 @@
   <div class="brand"><img src="/mark.svg" alt="">Kin</div>
   <div class="welcome">
     <div class="voices" aria-hidden="true"><span>Hello</span><span id="greeting"></span></div>
-    <h1 id="title">Family call</h1>
+    <h1 id="title">Video call</h1>
     <p id="intro"></p>
-    <label class="voiceChoice" id="voiceChoice" hidden>
-      <span>Her voice + English subtitles<small>Hear Grandma live and read the translation.</small></span>
-      <input type="checkbox" role="switch" id="original" aria-label="Her voice + English subtitles">
-    </label>
     <button class="primary" id="join"></button>
     <button class="subtle" id="voice"></button>
     <div class="audioChecks">
@@ -38,8 +34,8 @@
     <input type="range" min="0.5" max="3.5" step="0.1" value="2.2" id="volume">
   </div>
   <label class="voiceChoice" id="liveChoice" hidden>
-    <span>Her voice + subtitles</span>
-    <input type="checkbox" role="switch" id="liveVoice" aria-label="Her voice + English subtitles">
+    <span id="liveLabel"></span>
+    <input type="checkbox" role="switch" id="liveVoice" aria-labelledby="liveLabel">
   </label>
   <span id="liveNotice" hidden></span>
   </div>
@@ -53,23 +49,16 @@
   </div>
   <div class="stageBottom">
     <button id="restore" hidden></button>
-    <section id="captions" hidden>
-      <div class="captionHead">
-        <div id="speaker" hidden></div>
-        <button id="larger" aria-pressed="false">A+</button>
-      </div>
-      <div id="recentLines" hidden></div>
-      <div id="speech" aria-live="polite" aria-atomic="true"></div>
-    </section>
+    <section id="captions" hidden><div id="speech" aria-live="polite" aria-atomic="true"></div></section>
     <div id="hint" role="status"></div>
     <div class="replyActions">
-    <button id="recent" hidden aria-expanded="false" aria-controls="recentLines"></button>
     <button id="interrupt" hidden></button>
     <button id="replay" hidden></button>
     </div>
     <div class="controls">
       <button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/><path class="slash" d="M2 2l20 20"/></svg><span></span></button>
       <button id="cam" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3"/><path class="slash" d="M2 2l20 20"/></svg><span></span></button>
+      <button id="cc" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 11h5M14 11h4M6 15h8M17 15h1"/></svg><span></span></button>
       <button id="hang"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1.5 11Q12 3 22.5 11c2 2-1 6-3 5l-3-1.4c-1-.5-.5-2-.7-2.9q-4-1.5-7.6 0c-.2 1 .3 2.4-.7 2.9l-3 1.4c-2 1-5-3-3-5"/></svg><span></span></button>
     </div>
   </div>

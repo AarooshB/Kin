@@ -6,8 +6,8 @@ function languages(lang) {
   $('namaste').lang = lang;
   $('namaste').textContent = lang === 'ml' ? 'നമസ്കാരം' : 'नमस्ते';
   const language = lang === 'ml' ? 'Malayalam' : 'Hindi';
-  $('herLanguage').textContent = language;
-  $('familyState').textContent = 'Grandma · ' + language;
+  $('theirLanguage').textContent = language;
+  $('guestState').textContent = 'Them · ' + language;
   $('copy').textContent = 'Copy ' + language + ' invitation';
   localStorage.setItem('language', lang);
 }
@@ -26,14 +26,14 @@ function present(data) {
       seconds < 15 ? 'Preparing your shareable links…' : 'Waiting for Cloudflare…';
     $('elapsed').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
   }
-  if (data.mode === 'phones') for (const who of ['me','family']) {
+  if (data.mode === 'phones') for (const who of ['me','guest']) {
       const connected = data.peers.includes(who);
       $(who + 'State').classList.toggle('connected', connected);
       $(who + 'Check').textContent = soundStatus(data.sound?.[who],connected);
       if (who === 'me') $('own').hidden = connected;
     }
   if (state && data.mode === state.mode && data.own === state.own &&
-      data.family === state.family &&
+      data.guest === state.guest &&
       data.pending === state.pending && data.published === state.published && data.error === state.error) return;
   if (bridge && data.mode !== 'bridge') disconnect();
   state = data;
@@ -42,9 +42,9 @@ function present(data) {
   $('progress').textContent = data.error || '';
   if (data.language) languages(data.language);
   if (data.mode === 'phones') {
-    $('qr').hidden = $('shareLinks').hidden = !data.family;
+    $('qr').hidden = $('shareLinks').hidden = !data.guest;
     $('preparing').hidden = !data.pending;
-    $('retry').hidden = data.pending || !!data.family;
+    $('retry').hidden = data.pending || !!data.guest;
     $('alternateOption').hidden = $('retry').hidden;
     if (data.qr) $('qr').src = data.qr;
     else $('qr').removeAttribute('src');
@@ -103,13 +103,13 @@ async function copyInvite(role) {
     $('copied').textContent = 'Copy the selected ' + label + ' link.';
   }
 }
-$('copy').onclick = () => copyInvite('family');
+$('copy').onclick = () => copyInvite('guest');
 $('copyEnglish').onclick = () => copyInvite('me');
 function disconnect(reason = '') {
   const b = bridge;
   bridge = null;
   if (b) {
-    b.me?.close(); b.family?.close();
+    b.me?.close(); b.guest?.close();
     b.local?.close(); b.virtual?.close();
     stopStream(b.tab); stopStream(b.mic);
   }
@@ -117,7 +117,7 @@ function disconnect(reason = '') {
   $('bridge').classList.remove('connected');
   $('connect').hidden = false;
   $('mine').textContent = '';
-  $('theirs').textContent = 'Listening for Grandma…';
+  $('theirs').textContent = 'Listening…';
   $('progress').textContent = reason;
 }
 $('connect').onclick = async () => {
@@ -157,7 +157,7 @@ $('connect').onclick = async () => {
       if (e.type === 'sound') (local ? b.local : b.virtual).play(e.samples);
       if (e.type === 'sound' && local) $('theirs').textContent = e.text;
       if (local && e.type === 'working') $('mine').textContent = 'Translating your voice…';
-      if (local && e.type === 'sent') $('mine').textContent = 'Sent to Grandma';
+      if (local && e.type === 'sent') $('mine').textContent = 'Sent';
       if (local && e.type === 'busy') $('mine').textContent = 'Pause a moment, then try again.';
       if (e.type === 'ready') {
         b.ready = true;
@@ -170,12 +170,12 @@ $('connect').onclick = async () => {
       if (e.type === 'left') lost();
     }
     b.me = new Channel(state.me, e => receive(e, true), lost);
-    b.family = new Channel(state.family, e => receive(e, false), lost);
+    b.guest = new Channel(state.guest, e => receive(e, false), lost);
     await Promise.all([
       b.local.capture(mic, data => { if (b.ready) b.me.send('a',data); }),
-      b.virtual.capture(new MediaStream([track]), data => { if (b.ready) b.family.send('a',data); })
+      b.virtual.capture(new MediaStream([track]), data => { if (b.ready) b.guest.send('a',data); })
     ]);
-    if (bridge === b) await Promise.all([b.me.open(), b.family.open()]);
+    if (bridge === b) await Promise.all([b.me.open(), b.guest.open()]);
   } catch (err) { if (bridge === b) disconnect(err.message || 'Check microphone and tab access.'); }
 };
 $('stop').onclick = () => { disconnect(); control('stop'); };

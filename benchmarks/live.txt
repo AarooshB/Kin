@@ -1,0 +1,33 @@
+en 3.2s I will come home in December after my exams.
+    3.7s ഡിസംബറിൽ എക്സാം കഴിഞ്ഞിട്ട് വീട്ടിൽ വരും.
+    finished 513 ms after the speaker
+en 1.9s Is it still raining over there?
+    2.1s അവിടെ ഇപ്പോഴും മഴ പെയ്യുന്നുണ്ടോ?
+    finished 250 ms after the speaker
+en 7.4s I went to the doctor this morning. He said everything is fine. But I have to go back next week.
+    2.3s ഇന്ന് രാവിലെ ഡോക്ടറെ കാണാൻ പോയി.
+    4.9s എല്ലാം കുഴപ്പമില്ലെന്ന് പറഞ്ഞതാ.
+    7.7s പക്ഷേ അടുത്ത ആഴ്ച വീണ്ടും പോകണം.
+    finished 301 ms after the speaker
+en 6.3s My flight got cancelled yesterday so I had to stay at the airport all night and I didn't sleep at all.
+    5.4s ഇന്നലെ ഫ്ലൈറ്റ് ക്യാൻസൽ ആയി. അതുകൊണ്ട് രാത്രി മുഴുവൻ എയർപോർട്ടിൽ ഇരിക്കേണ്ടി വന്നു.
+    6.8s ഒട്ടും ഉറങ്ങാൻ പറ്റിയില്ല.
+    finished 564 ms after the speaker
+ml 2.1s നാളെ രാവിലെ വിളിച്ചാൽ മതി
+    2.5s Just call me tomorrow morning.
+    finished 394 ms after the speaker
+ml 3.2s ഓണത്തിന് എല്ലാവരും വരുന്നുണ്ട് നീയും വാ
+    3.6s Everyone's coming for Onam, so you come too.
+    finished 437 ms after the speaker
+ml 6.6s ഞാൻ നാളെ വീട്ടിൽ വരാൻ പറ്റില്ല. ജോലി ഉണ്ട്. ശനിയാഴ്ച വരാം
+    3.4s I can't come home tomorrow.
+    5.0s I have work.
+    6.8s I'll come on Saturday.
+    finished 238 ms after the speaker
+ml 7.4s ഇന്നലെ ഭയങ്കര മഴയായിരുന്നു ഇവിടെ. കറന്റ് പോയി. രാത്രി മുഴുവൻ ഉറങ്ങാൻ പറ്റിയില്ല
+    3.0s It was raining heavily here yesterday.
+    4.5s The power went out.
+    7.8s I couldn't sleep all night.
+    finished 438 ms after the speaker
+en mean 407 ms after the speaker
+ml mean 377 ms after the speaker

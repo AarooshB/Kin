@@ -4,101 +4,101 @@ import {PhoneVoice} from './voice.js';
 const $ = id => document.getElementById(id);
 const labels = {
   en: {
-    recent:'Recent replies', close:'Close', larger:'Larger captions',
+    captions:'Captions', original:'Original voice',
     testMic:'Test microphone', stopTest:'Stop test', checking:'Say a few words', detected:'Mic picked up sound',
     quiet:'No sound detected. Check your mic.', missing:'Mic unavailable', volume:'Voice volume',
     testVoice:'Test English voice', replay:'Play again', testError:'Check the media volume and open in Safari or Chrome.',
-    restoreMic:'Tap to restart microphone', heard:'Sent to Grandma',
-    title:'Family call', intro:'Speak English. You’ll hear replies in English unless you turn on her original voice.',
-    join:'Join video call', voice:'Join with voice only', notice:'This call opens in your browser. Your family’s Mac translates the audio and relays video. Kin saves no recording.',
-    name:'You · English', speaker:'Grandma', interrupt:'Skip this reply', waiting:'Waiting for family', ready:'Connected', otherMuted:'Other mic off', muted:'Mic off',
-    share:'Share her link', copied:'Link copied. Paste it in WhatsApp.', connecting:'Connecting…',
-    working:'Translating…', unclear:'Please say that again', busy:'Please pause a moment', error:'Please repeat that phrase',
+    restoreMic:'Tap to restart microphone',
+    title:'Video call', intro:'Speak English. You’ll hear the other person in English while they talk.',
+    join:'Join video call', voice:'Join with voice only', notice:'This call opens in your browser. A Mac running Kin translates the audio and relays video. Kin saves no recording.',
+    name:'You · English', interrupt:'Skip this reply', waiting:'Waiting for them to join', ready:'Connected', otherMuted:'Other mic off', muted:'Mic off',
+    share:'Share invite link', copied:'Link copied. Paste it in WhatsApp.', connecting:'Connecting…',
+    unclear:'Please say that again', busy:'Please pause a moment', error:'Please repeat that phrase',
     mic:'Mute', unmute:'Unmute', cam:'Video off', show:'Video on', hang:'End', left:'Waiting for them to rejoin',
     ended:'Call ended', reconnect:'Connection lost. Join again.', expired:'This link expired. Ask for a new one.',
     denied:'Allow microphone access in Safari or Chrome, then try again.', camera:'Camera unavailable. Voice still works.',
     duplicate:'Already open on another device.', restore:'Tap to resume sound',
-    talking:'Grandma is talking…', weak:'Weak connection', lost:'Reconnecting…'
+    weak:'Weak connection', lost:'Reconnecting…'
   },
   ml: {
-    recent:'മുൻ മറുപടികൾ', close:'അടയ്ക്കൂ', larger:'അക്ഷരം വലുതാക്കൂ',
+    captions:'എഴുത്ത്',
     testMic:'മൈക്ക് പരിശോധിക്കൂ', stopTest:'നിർത്തുക', checking:'ഒന്ന് സംസാരിക്കൂ', detected:'മൈക്കിൽ ശബ്ദം കിട്ടി',
     quiet:'ശബ്ദം കിട്ടിയില്ല. മൈക്ക് നോക്കൂ.', missing:'മൈക്ക് ലഭ്യമല്ല', volume:'ശബ്ദം',
     testVoice:'മലയാളം ശബ്ദം കേട്ടുനോക്കൂ', replay:'വീണ്ടും കേൾക്കൂ', testError:'ശബ്ദം കൂട്ടി Safari അല്ലെങ്കിൽ Chrome തുറക്കൂ.',
-    restoreMic:'മൈക്ക് വീണ്ടും ഓണാക്കൂ', heard:'അയച്ചു',
-    title:'കുടുംബ കോൾ', intro:'മലയാളത്തിൽ സംസാരിക്കൂ. മറുപടി മലയാളത്തിൽ കേൾക്കാം. മൈക്കും ക്യാമറയും ഓണാക്കാൻ ചോദിച്ചാൽ സമ്മതിക്കൂ.',
-    join:'വീഡിയോ കോൾ തുടങ്ങാം', voice:'ശബ്ദം മാത്രം മതി', notice:'ഈ കോൾ ബ്രൗസറിലാണ്. കുടുംബത്തിലെ കമ്പ്യൂട്ടർ ശബ്ദം വിവർത്തനം ചെയ്യുകയും വീഡിയോ കൈമാറുകയും ചെയ്യും. അവർക്ക് നിങ്ങളുടെ ശബ്ദം നേരിട്ട് കേൾക്കാനും കഴിയും. കോൾ റെക്കോർഡ് ചെയ്യില്ല.',
+    restoreMic:'മൈക്ക് വീണ്ടും ഓണാക്കൂ',
+    title:'വീഡിയോ കോൾ', intro:'മലയാളത്തിൽ സംസാരിക്കൂ. മറുപടി മലയാളത്തിൽ കേൾക്കാം. മൈക്കും ക്യാമറയും ഓണാക്കാൻ ചോദിച്ചാൽ സമ്മതിക്കൂ.',
+    join:'വീഡിയോ കോൾ തുടങ്ങാം', voice:'ശബ്ദം മാത്രം മതി', notice:'ഈ കോൾ ബ്രൗസറിലാണ്. Kin ഉള്ള ഒരു കമ്പ്യൂട്ടർ ശബ്ദം വിവർത്തനം ചെയ്യുകയും വീഡിയോ കൈമാറുകയും ചെയ്യും. അവർക്ക് നിങ്ങളുടെ ശബ്ദം നേരിട്ട് കേൾക്കാനും കഴിയും. കോൾ റെക്കോർഡ് ചെയ്യില്ല.',
     liveNotice:'അവർ നിങ്ങളുടെ ശബ്ദം നേരിട്ട് കേൾക്കുന്നു',
-    name:'നിങ്ങൾ · മലയാളം', speaker:'അവർ പറഞ്ഞത്', interrupt:'ഇത് നിർത്തൂ', waiting:'കാത്തിരിക്കുന്നു', ready:'കണക്റ്റായി', otherMuted:'അവരുടെ മൈക്ക് ഓഫ്', muted:'മൈക്ക് ഓഫ്',
-    connecting:'കണക്റ്റ് ചെയ്യുന്നു…', working:'മൊഴിമാറ്റുന്നു…', unclear:'ഒന്നുകൂടി പറയാമോ?', busy:'ഒന്ന് നിൽക്കണേ', error:'വീണ്ടും പറയൂ',
+    name:'നിങ്ങൾ · മലയാളം', interrupt:'ഇത് നിർത്തൂ', waiting:'കാത്തിരിക്കുന്നു', ready:'കണക്റ്റായി', otherMuted:'അവരുടെ മൈക്ക് ഓഫ്', muted:'മൈക്ക് ഓഫ്',
+    connecting:'കണക്റ്റ് ചെയ്യുന്നു…', unclear:'ഒന്നുകൂടി പറയാമോ?', busy:'ഒന്ന് നിൽക്കണേ', error:'വീണ്ടും പറയൂ',
     mic:'മൈക്ക് ഓഫ്', unmute:'മൈക്ക് ഓൺ', cam:'വീഡിയോ ഓഫ്', show:'വീഡിയോ ഓൺ', hang:'നിർത്തുക', left:'വീണ്ടും ചേരാൻ കാത്തിരിക്കുന്നു',
     ended:'കോൾ അവസാനിച്ചു', reconnect:'ബന്ധം നഷ്ടപ്പെട്ടു. വീണ്ടും ചേരൂ.', expired:'പുതിയ ലിങ്ക് ചോദിക്കൂ.',
     denied:'Safari അല്ലെങ്കിൽ Chrome തുറന്ന് മൈക്കിന് അനുമതി നൽകൂ.', camera:'ക്യാമറ ലഭ്യമല്ല. സംസാരിക്കാം.',
     duplicate:'മറ്റൊരു ഫോണിൽ തുറന്നിട്ടുണ്ട്.', restore:'ശബ്ദത്തിനായി ഇവിടെ തൊടൂ',
-    talking:'അവർ സംസാരിക്കുന്നു…', weak:'നെറ്റ്‌വർക്ക് കുറവാണ്', lost:'വീണ്ടും കണക്റ്റ് ചെയ്യുന്നു…'
+    weak:'നെറ്റ്‌വർക്ക് കുറവാണ്', lost:'വീണ്ടും കണക്റ്റ് ചെയ്യുന്നു…'
   },
   hi: {
-    recent:'पिछले जवाब', close:'बंद करें', larger:'बड़े अक्षर',
+    captions:'कैप्शन',
     testMic:'माइक जाँचें', stopTest:'जाँच रोकें', checking:'कुछ बोलें', detected:'माइक में आवाज़ आई',
     quiet:'आवाज़ नहीं आई। माइक जाँचें।', missing:'माइक उपलब्ध नहीं है', volume:'आवाज़',
     testVoice:'हिंदी की आवाज़ सुनें', replay:'फिर से सुनें', testError:'आवाज़ बढ़ाएँ और Safari या Chrome खोलें।',
-    restoreMic:'माइक फिर चालू करें', heard:'भेज दिया',
-    title:'परिवार की कॉल', intro:'हिंदी में बात कीजिए। जवाब भी हिंदी में सुनाई देगा। पूछने पर माइक और कैमरा चालू कर दें।',
-    join:'वीडियो कॉल से जुड़ें', voice:'बिना वीडियो के बात करें', notice:'यह कॉल ब्राउज़र में होगी। परिवार का कंप्यूटर आवाज़ का अनुवाद करेगा और वीडियो भेजेगा। वे आपकी असली आवाज़ भी सुन सकते हैं। कॉल रिकॉर्ड नहीं होगी।',
+    restoreMic:'माइक फिर चालू करें',
+    title:'वीडियो कॉल', intro:'हिंदी में बात कीजिए। जवाब भी हिंदी में सुनाई देगा। पूछने पर माइक और कैमरा चालू कर दें।',
+    join:'वीडियो कॉल से जुड़ें', voice:'बिना वीडियो के बात करें', notice:'यह कॉल ब्राउज़र में होगी। Kin वाला कंप्यूटर आवाज़ का अनुवाद करेगा और वीडियो भेजेगा। वे आपकी असली आवाज़ भी सुन सकते हैं। कॉल रिकॉर्ड नहीं होगी।',
     liveNotice:'वे आपकी असली आवाज़ सुन रहे हैं',
-    name:'आप · हिंदी', speaker:'उन्होंने कहा', interrupt:'यह जवाब छोड़ें', waiting:'इंतज़ार है', ready:'जुड़ गए', otherMuted:'उनका माइक बंद है', muted:'माइक बंद है',
-    connecting:'जोड़ रहे हैं…', working:'अनुवाद हो रहा है…', unclear:'फिर से कहेंगे?', busy:'थोड़ा रुकें', error:'फिर से कहेंगे?',
+    name:'आप · हिंदी', interrupt:'यह जवाब छोड़ें', waiting:'इंतज़ार है', ready:'जुड़ गए', otherMuted:'उनका माइक बंद है', muted:'माइक बंद है',
+    connecting:'जोड़ रहे हैं…', unclear:'फिर से कहेंगे?', busy:'थोड़ा रुकें', error:'फिर से कहेंगे?',
     mic:'माइक बंद', unmute:'माइक चालू', cam:'वीडियो बंद', show:'वीडियो चालू', hang:'काटें', left:'फिर से जुड़ने का इंतज़ार है',
     ended:'कॉल खत्म हुई', reconnect:'संपर्क टूट गया। फिर जुड़ें।', expired:'नया लिंक माँगें।',
     denied:'Safari या Chrome में माइक्रोफ़ोन इस्तेमाल करने की अनुमति दें।', camera:'कैमरा उपलब्ध नहीं है। आवाज़ चालू है।',
     duplicate:'दूसरे फ़ोन पर पहले से खुला है।', restore:'आवाज़ के लिए यहाँ दबाएँ',
-    talking:'वे बोल रहे हैं…', weak:'नेटवर्क कमज़ोर है', lost:'फिर से जोड़ रहे हैं…'
+    weak:'नेटवर्क कमज़ोर है', lost:'फिर से जोड़ रहे हैं…'
   }
 };
 
 let link;
 try { link = invite(location.href); } catch {}
-const lang = link?.role === 'family' ? link.lang : 'en';
+const lang = link?.role === 'guest' ? link.lang : 'en';
 const t = labels[lang];
 document.documentElement.lang = lang;
 document.title = 'Kin · ' + t.title;
 $('greeting').textContent = link?.lang === 'hi' ? 'नमस्ते' : 'നമസ്കാരം';
-for (const key of ['title','intro','join','voice','notice','share','restore','speaker','interrupt','replay','testVoice']) $(key).textContent = t[key] || '';
+for (const key of ['title','intro','join','voice','notice','share','restore','interrupt','replay','testVoice']) $(key).textContent = t[key] || '';
 $('language').textContent = t.name;
 $('hang').querySelector('span').textContent = t.hang;
+$('cc').querySelector('span').textContent = t.captions;
 if (!link) {
-  $('intro').textContent = 'Open the full invitation from your family to join.';
+  $('intro').textContent = 'Open the full invitation link to join.';
   for (const id of ['join', 'voice', 'notice']) $(id).hidden = true;
 }
 
 let call;
 const english = link?.role === 'me';
+// Every call starts without captions. They appear only if switched on.
+function setCaptions(on) {
+  call.captions = on;
+  $('cc').setAttribute('aria-pressed',String(on));
+  if (!on) clearCaption();
+}
+$('cc').onclick = () => setCaptions(!call.captions);
+// The other person's own voice makes sense only together with captions.
 function setListening(original) {
-  if (!english) return;
-  $('original').checked = $('liveVoice').checked = original;
-  $('testVoice').hidden = original;
-  $('stage').classList.toggle('subtitled',original);
-  $('speaker').textContent = original ? 'Grandma · English subtitles' : t.speaker;
-  if (!call) {
-    stopPreview();
-    return;
-  }
+  $('liveVoice').checked = original;
   call.original = original;
   call.liveOutput = false;
   call.voice.clear();
-  resetReplies();
+  // Go back to the caller's own choice of captions afterwards.
+  if (original) call.chosen = call.captions;
+  setCaptions(original || call.chosen);
+  clearCaption();
   if (call.joined) call.channel.send(original ? 'original' : 'translated');
   call.voice.enable();
   update();
 }
 if (english) {
-  $('voiceChoice').hidden = $('liveChoice').hidden = false;
-  for (const id of ['original','liveVoice']) {
-    $(id).onchange = () => {
-      setListening($(id).checked);
-      try { localStorage.setItem('originalVoice',String($(id).checked)); } catch {}
-    };
-  }
+  $('liveChoice').hidden = false;
+  $('liveLabel').textContent = t.original;
+  $('liveVoice').onchange = () => setListening($('liveVoice').checked);
 }
 // Language comes from the invite, independently of the device or volume.
 const volume = $('volume');
@@ -204,11 +204,7 @@ if (link) {
   $('testMic').onclick = testMic;
   $('testVoice').hidden = false;
   $('testVoice').onclick = testSpeaker;
-  if (english) {
-    let saved = false;
-    try { saved = localStorage.getItem('originalVoice') === 'true'; } catch {}
-    setListening(saved);
-  } else $('liveNotice').textContent = t.liveNotice;
+  if (!english) $('liveNotice').textContent = t.liveNotice;
 }
 const canvas = document.createElement('canvas');
 const draw = canvas.getContext('2d', {alpha:false});
@@ -245,7 +241,6 @@ function update() {
   }
   $('level').value = call.muted || lostMic ? 0 : call.check.level;
   $('liveNotice').hidden = english || !call.ready || !call.liveListener || call.muted;
-  $('speaker').classList.toggle('playing',call.voice.speaking);
   if (call.original && call.ready && !call.liveOutput && call.voice.audible()) {
     call.liveOutput = true;
     call.channel.send('orendered');
@@ -264,74 +259,38 @@ function update() {
   $('replay').textContent = call.voice.last ? t.replay : t.testVoice;
   $('mic').classList.toggle('hearing', !call.muted && performance.now() < call.speakingUntil);
 }
-function hint(text, busy = 0) {
+// Only problems get a message. Progress would flicker with every sentence.
+function hint(text) {
   clearTimeout(call.timer);
   $('hint').textContent = text;
-  $('hint').classList.toggle('thinking',busy > 0);
-  call.timer = setTimeout(() => {
-    $('hint').textContent = '';
-    $('hint').classList.remove('thinking');
-  }, busy || 4000);
-}
-$('larger').setAttribute('aria-label',t.larger);
-$('larger').onclick = () => {
-  const large = $('captions').classList.toggle('large');
-  $('larger').setAttribute('aria-pressed', String(large));
-  $('larger').textContent = large ? 'A−' : 'A+';
-};
-function renderReplies() {
-  const expanded = $('recent').getAttribute('aria-expanded') === 'true';
-  const lines = call?.lines || [];
-  $('recent').hidden = !expanded && lines.length <= ($('speech').textContent ? 1 : 0);
-  $('recent').textContent = expanded ? t.close : t.recent;
-  $('recentLines').hidden = !expanded;
-  $('recentLines').replaceChildren();
-  if (expanded) {
-    for (const line of lines.slice(0, $('speech').textContent ? -1 : lines.length)) {
-      const item = document.createElement('div');
-      item.textContent = line;
-      $('recentLines').append(item);
-    }
-    $('recentLines').hidden = !$('recentLines').childElementCount;
-  }
-  $('captions').hidden = $('speaker').hidden = !expanded && !$('speech').textContent;
-  $('recentLines').scrollTop = $('recentLines').scrollHeight;
-}
-$('recent').onclick = () => {
-  $('recent').setAttribute('aria-expanded', String($('recent').getAttribute('aria-expanded') !== 'true'));
-  renderReplies();
-};
-function resetReplies() {
-  call.lines = [];
-  call.lastReply = null;
-  $('recent').setAttribute('aria-expanded','false');
-  clearCaption();
+  call.timer = setTimeout(() => { $('hint').textContent = ''; }, 4000);
 }
 function clearCaption() {
   clearTimeout(call?.captionTimer);
   $('speech').textContent = '';
-  renderReplies();
+  $('captions').hidden = true;
 }
 function showReply(c, reply) {
   if (c !== call) return;
-  clearTimeout(c.captionTimer);
-  if ($('hint').textContent === t.talking) hint('');
-  if (c.lastReply !== reply) {
-    c.lines = [...(c.lines || []).slice(-2), reply.text];
-    c.lastReply = reply;
-  }
-  $('speech').textContent = reply.text;
-  $('speech').scrollTop = 0;
-  renderReplies();
   if (!c.original) c.channel.send('orendered');
-  const duration = c.original ? Math.max(5500, reply.text.length * 75)
-    : 3000 + 1000 * reply.samples.length / 22050;
+  if (!c.captions) return;
+  clearTimeout(c.captionTimer);
+  // Follow the voice sentence by sentence and keep at most two lines.
+  const said = c.original || reply.whole || c.captionTurn !== reply.turn || !$('speech').textContent
+    ? reply.text : $('speech').textContent + ' ' + reply.text;
+  c.captionTurn = reply.turn;
+  const parts = said.match(/[^.!?।]+[.!?।]*\s*/g) || [said];
+  while (parts.length > 1 && parts.join('').length > 90) parts.shift();
+  $('speech').textContent = parts.join('').trim();
+  $('captions').hidden = false;
+  const duration = c.original ? Math.max(3500, reply.text.length * 60)
+    : 1500 + 1000 * reply.samples.length / 22050;
   c.captionTimer = setTimeout(clearCaption, duration);
 }
 function finish(reason) {
   const current = call;
   if (!current) return;
-  resetReplies();
+  clearCaption();
   $('interrupt').hidden = $('replay').hidden = true;
   call = null;
   clearInterval(current.monitor);
@@ -352,7 +311,6 @@ function finish(reason) {
   $('copyBox').hidden = true;
   $('copyBox').value = '';
   for (const id of ['speech','hint','shareStatus']) $(id).textContent = '';
-  $('hint').classList.remove('thinking');
   $('join').disabled = $('voice').disabled = false;
   $('error').textContent = reason;
 }
@@ -370,6 +328,7 @@ function onEvent(e) {
   if (e.type === 'ready') {
     if (!call.left) call.check.reset();
     call.ready = true;
+    call.voice.endTurn();
     call.otherMuted = e.muted;
     $('shareStatus').textContent = '';
     $('copyBox').hidden = true;
@@ -384,7 +343,6 @@ function onEvent(e) {
     clearRemote();
   }
   if (e.type === 'link') call.link = e.link;
-  if (e.type === 'speaking' && call.ready) hint(t.talking,12000);
   if (e.type === 'listening') call.liveListener = e.original;
   if (e.type === 'mute') {
     call.otherMuted = e.muted;
@@ -405,9 +363,7 @@ function onEvent(e) {
   if (e.type === 'sound' && !call.original && call.ready) {
     call.voice.receive(e);
   }
-  if (e.type === 'working') hint(t.working,8000);
   if (['busy','unclear','error'].includes(e.type)) hint(t[e.type]);
-  if (e.type === 'sent') hint(t.heard);
   update();
 }
 async function sendFrame(c) {
@@ -513,7 +469,7 @@ async function start(video) {
   stopPreview();
   setSession('play-and-record');
   const c = call = {audio:new AudioBus(),check:new MicCheck(), muted:false, ready:false,
-    speakingUntil:0, link:'good', original:english && $('original').checked};
+    speakingUntil:0, link:'good', original:false, captions:false};
   c.voice = new PhoneVoice(c.audio, update, reply => showReply(c,reply), volume.valueAsNumber,
     () => !c.muted && performance.now() < c.speakingUntil);
   c.channel = new Channel(location.href, e => { if (call === c) onEvent(e); },
@@ -537,6 +493,8 @@ async function start(video) {
     c.check.reset();
     $('lobby').hidden = true;
     $('stage').hidden = false;
+    $('liveVoice').checked = false;
+    setCaptions(false);
     c.audio.context.onstatechange = () => {
       if (call !== c) return;
       if (c.audio.context.state !== 'running' && !c.voice.starting) c.voice.pause();
