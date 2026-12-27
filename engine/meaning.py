@@ -47,9 +47,13 @@ def available():
 
 
 def allowed(text, lang):
-    """Latin letters or the listener's script, never a stray third script."""
+    """Something to say in the listener's script. Never a stray third script,
+    an emoji, or the brackets and markup of a written note."""
     for char in text:
-        if not unicodedata.category(char)[0] in "LM":
+        kind = unicodedata.category(char)
+        if kind in ("So", "Sk", "Ps", "Pe") or char in "*_#`~|\\<>\ufe0f":
+            return False
+        if not kind[0] in "LM":
             continue
         if lang == "en":
             if ord(char) > 0x24F:
@@ -60,6 +64,8 @@ def allowed(text, lang):
 
 
 class Interpreter:
+    NOTE = 5        # How much likelier a forbidden word must be to count as a note
+
     def __init__(self):
         import mlx.core as mx
         import numpy as np
@@ -67,8 +73,11 @@ class Interpreter:
         self.mx = mx
         self.model, self.tokenizer = load(str(FOLDER))
         self.stops = set(self.tokenizer.eos_token_ids)
+        self.stop = min(self.stops)
         self.prefixes, self.masks = {}, {}
         vocabulary = [self.tokenizer.decode([i]) for i in range(len(self.tokenizer.get_vocab()))]
+        # Where a reply can end: after a full stop, or on a new line.
+        self.ends = mx.array(np.array([t.rstrip(" ").endswith((".", "!", "?", "।", "…", "\n")) for t in vocabulary]))
         for lang in ("en", "ml", "hi"):
             # '\ufffd' marks a partial byte, which could spell any script.
             mask = np.array([0 if allowed(t, lang) and "\ufffd" not in t else -np.inf for t in vocabulary], np.float32)
@@ -119,16 +128,26 @@ class Interpreter:
         ahead = ahead[len(spoken):] if ahead[:len(spoken)] == spoken else []
         mask = self.masks[dst]
 
-        def choose(logits):
-            return mx.argmax(logits[..., :mask.size] + mask, axis=-1)
-        picks = choose(self.model(mx.array(prompt + spoken + ahead)[None], cache=cache)[0, -len(ahead) - 1:]).tolist()
+        def choose(logits, ended):
+            """The next word. A model that has finished may want to add a note
+            about its reply. The mask forbids that, and the best allowed word
+            would start the reply again, so it stops there instead."""
+            logits = logits[..., :mask.size]
+            fits = logits + mask
+            note = mx.max(logits, axis=-1) - mx.max(fits, axis=-1) > self.NOTE
+            return mx.where(ended & note, self.stop, mx.argmax(fits, axis=-1))
+        # Nothing has ended yet before the first word of a reply.
+        ended = self.ends[mx.array((spoken or [0]) + ahead)[-len(ahead) - 1:]]
+        if not spoken:
+            ended = mx.concatenate([mx.array([False]), ended[1:]])
+        picks = choose(self.model(mx.array(prompt + spoken + ahead)[None], cache=cache)[0, -len(ahead) - 1:], ended).tolist()
         agreed = next((i for i, token in enumerate(ahead) if picks[i] != token), len(ahead))
         tokens, following = ahead[:agreed], picks[agreed]
         if agreed < len(ahead):
             trim_prompt_cache(cache, len(ahead) - agreed)
 
         def step(token):
-            return choose(self.model(token.reshape(1, 1), cache=cache)[0, -1])
+            return choose(self.model(token.reshape(1, 1), cache=cache)[0, -1], self.ends[token])
         # Compute the next token while Python handles the current one.
         current = mx.array(following)
         for _ in range(min(200, 30 + 6 * len(line.split()))):

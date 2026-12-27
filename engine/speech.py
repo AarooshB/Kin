@@ -39,6 +39,31 @@ def encode(encoder, mel):
     return encoder.ln_post(x)
 
 
+def tighten(pcm):
+    """The voices open and close every line with about a quarter second of
+    silence. Without it the listener hears the first word that much sooner."""
+    loud = np.flatnonzero(np.abs(np.frombuffer(pcm, "<i2").astype(np.int32)) > 64)
+    if not len(loud):
+        return pcm
+    # At 22050 Hz keep 20 ms before the first sound and 120 ms after the last,
+    # which is the breath between two pieces played one after the other.
+    return pcm[max(0, loud[0] - 441) * 2:(loud[-1] + 2646) * 2]
+
+
+def voiced(audio):
+    """Count 20 ms steps that repeat at the pitch of a voice. Every spoken word
+    has some. Breath, wind and taps have none, yet are heard as "you" or "hey"."""
+    if len(audio) < 960:
+        return 0
+    frames = np.lib.stride_tricks.sliding_window_view(audio, 640)[::320]
+    frames = frames - frames.mean(axis=1, keepdims=True)
+    repeat = np.fft.irfft(np.abs(np.fft.rfft(frames, 2048)) ** 2)[:, :230]
+    power = repeat[:, 0] / 640
+    lags = np.arange(40, 230)       # 70 to 400 Hz
+    match = (repeat[:, 40:] / (repeat[:, :1] * (1 - lags / 640) + 1e-9)).max(axis=1)
+    return int(np.sum((match > 0.6) & (power > max((60 / 32768) ** 2, power.max() * 0.02))))
+
+
 @dataclass
 class Translation:
     heard: str
@@ -173,6 +198,8 @@ class Interpreter:
         active = power[power > power.max() * 0.1]
         if len(active) >= 8 and np.percentile(active, 90) < 1.5 * np.percentile(active, 10):
             return ""
+        if voiced(audio) < 2:
+            return ""
         if lang != "en":
             text = self.listener.transcribe(np.pad(audio, (1600, 1600)), lang)
             # The other caller's English reached this microphone. Short borrowed
@@ -200,7 +227,9 @@ class Interpreter:
         tokenizer = task.tokenizer
         heard = model.logits(mx.array([[tokenizer.sot]]), features)[0, 0].astype(mx.float32)
         languages = mx.softmax(heard[mx.array(tokenizer.all_language_tokens)])
-        if languages[tokenizer.all_language_codes.index("en")].item() < 0.10:
+        # Another language nearby would come out as English that nobody said.
+        english = languages[tokenizer.all_language_codes.index("en")].item()
+        if english < 0.10 or (english < 0.30 and english < languages.max().item()):
             return ""
         result = task.run(features)[0]
         if (result.avg_logprob < -1.3 or result.compression_ratio > 2.4
@@ -246,7 +275,7 @@ class Interpreter:
             ready = thoughts[:-1]
             ready = ready[:next((i for i, thought in enumerate(ready) if thought.endswith("…")), len(ready))]
         speech = " ".join(ready).replace("…", "." if dst != "hi" else "।")
-        audio = self.speak(speech, dst, pace) if speech and synthesize and not stopped() else b""
+        audio = tighten(self.speak(speech, dst, pace)) if speech and synthesize and not stopped() else b""
         return result(heard, speech, audio, complete, " ".join(thoughts[len(ready):]) if live else text)
 
     def warmup(self):

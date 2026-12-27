@@ -22,6 +22,7 @@ import webrtcvad
 
 from .codec import Encoder, decode
 from .conversation import Turn
+from .echo import Guard
 from .speech import Interpreter
 
 log = logging.getLogger("kin")
@@ -61,9 +62,13 @@ class Phrases:
     def spoken(self):
         return self.longest >= 5 and sum(self.flags) >= 8
 
-    def feed(self, data):
+    @staticmethod
+    def check(data):
         if not data or len(data) % FRAME or len(data) > 10 * FRAME:
             raise ValueError("Invalid PCM frame")
+
+    def feed(self, data):
+        self.check(data)
         for start in range(0, len(data), FRAME):
             block = data[start:start + FRAME]
             samples = np.frombuffer(block, dtype="<i2").astype("f")
@@ -211,6 +216,11 @@ class Peer:
         else:
             await self.send(kind + pcm)
 
+    def began(self):
+        """When the speech that is being heard or waits to be handled began."""
+        frames = len(self.vad.active) + sum(map(len, self.waiting)) // FRAME
+        return time.monotonic() - frames * 0.02
+
     def drop_speech(self):
         self.vad = Phrases(self.vad.patience)
         self.waiting.clear()
@@ -238,6 +248,7 @@ class Room:
         self.missed = {"me": deque(maxlen=12), "guest": deque(maxlen=12)}
         self.closed = False
         self.last_active = time.monotonic()
+        self.guard = Guard()
 
     def link(self, role, origin=None):
         origin = origin or self.origin
@@ -292,6 +303,9 @@ class Room:
     async def advance(self, role, peer):
         """Do the most urgent piece of work. Return False when there is none."""
         turn, pause = peer.turn, peer.vad.guess
+        if (peer.waiting or peer.vad.active) and self.guard.unsure(role, peer.began()):
+            # This may be the other device's loudspeaker. The next audio tells.
+            return False
         if peer.waiting:
             # Join what piled up while the translator was occupied. A longer
             # stretch is quicker to handle than its parts and reads better.
@@ -373,7 +387,7 @@ class Room:
         text = " ".join(turn.said) if original else result.translated
         reply = src, dst, original, text, result.audio, turn.number
         if other:
-            await self.play(other, *reply)
+            await self.play(listener, other, *reply)
             await peer.event("sent")
         elif self.rejoining(listener):
             self.missed[listener].append((time.monotonic() + self.REJOIN, *reply))
@@ -387,15 +401,16 @@ class Room:
             self.history.append(Turn(src, english, guest, time.monotonic() + self.MEMORY))
             asyncio.get_running_loop().call_later(self.MEMORY + 0.01, self.expire_turns)
 
-    @staticmethod
-    async def play(other, src, dst, original, text, audio, turn):
+    async def play(self, role, other, src, dst, original, text, audio, turn):
         # The speaker gets only delivery status. Keep the words and voice
         # on the listener's connection, with an explicit direction.
         if original:
             await other.event("subtitle", source=src, language=dst, text=text, turn=turn)
         else:
             other.output_state = "sent"
-            other.playing = max(other.playing, time.monotonic()) + len(audio) / 44100
+            start = max(other.playing, time.monotonic())
+            other.playing = start + len(audio) / 44100
+            self.guard.played(role, start, audio)
             await other.event("translation", source=src, language=dst, text=text, turn=turn)
             await other.sound(b"s", audio)
 
@@ -416,7 +431,7 @@ class Room:
         while self.missed[role]:
             expires, *reply = self.missed[role].popleft()
             if expires > time.monotonic():
-                await self.play(peer, *reply)
+                await self.play(role, peer, *reply)
                 if other:
                     await other.event("sent")
         while True:
@@ -475,6 +490,12 @@ class Room:
                 # Validate the PCM packet before forwarding. Only the English
                 # listener can request this stream, never the reverse.
                 pcm = decode(packet[1:]) if kind == b"A" else packet[1:]
+                Phrases.check(pcm)
+                pcm = self.guard.hear(role, pcm)
+                leak = self.guard.check(role)
+                if leak and leak < peer.began() + 0.2:
+                    # What was being heard turned out to be Kin itself.
+                    peer.drop_speech()
                 phrases = list(peer.vad.feed(pcm))
                 if role == "guest" and other and other.original:
                     await other.sound(b"r", pcm)
@@ -491,6 +512,7 @@ class Room:
             return
         del self.peers[role]
         peer.drop_speech()
+        self.guard.forget(role)
         self.last_active = time.monotonic()
         # A normal goodbye closes the socket. Otherwise hold their replies briefly.
         if peer.ws.close_code in (1000, 1001, 1005):
