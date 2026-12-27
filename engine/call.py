@@ -365,7 +365,7 @@ class Room:
         result = await self.worker.process(
             audio, *self.languages(role), not (other and other.original), tuple(self.history),
             lambda: self.closed or peer.generation != generation or outdated(),
-            clean=lambda heard: self.guard.own_words(role, heard, began),
+            clean=lambda heard, sure: self.guard.own_words(role, heard, began, sure),
             said=" ".join(turn.said), draft=turn.draft, live=live,
             pace=1.0 if behind < 1 else 0.88 if behind < 3 else 0.78)
         if peer.generation != generation:

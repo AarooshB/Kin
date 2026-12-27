@@ -192,11 +192,19 @@ class Guard:
                     path.leaks, path.gain = role == sound.device, self.TRACE
         return found
 
-    def own_words(self, role, heard, began):
+    def shared(self, role):
+        """Another device in this room can be heard by this microphone."""
+        return any(mic == role != device and path.leaks for (mic, device), path in list(self.paths.items()))
+
+    def own_words(self, role, heard, began, sure=1.0):
         """Leave out what a loudspeaker said while this was being heard. It
         works when the leak is too faint or noisy to compare the sound."""
         now = time.monotonic()
         close = [s for s in list(self.sounds) if s.text and s.start < now and s.end + 1.2 > began]
+        if self.shared(role) and (sure < 0.6 or len(heard.split()) < 3 and any(s.device != role for s in close)):
+            # In a shared room a stray word during playback is hardly ever
+            # real, nor is English that sounds more like another language.
+            return ""
         return unspoken(heard, " ".join(s.text for s in close)) if close else heard
 
     def unsure(self, role, began, now=None):

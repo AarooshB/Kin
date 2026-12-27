@@ -1,4 +1,5 @@
 """Kin must not interpret its own voice, nor silence people over it."""
+import time
 import unittest
 
 import numpy as np
@@ -77,6 +78,16 @@ class TestEcho(unittest.TestCase):
         for heard, played in (("നാളെ വീട്ടിൽ വരാൻ പറ്റില്ല ജോലി ഉണ്ട്", "എക്സാം കഴിഞ്ഞിട്ട് ഞാൻ വീട്ടിൽ വരും."),
                               ("I will come home on Sunday", played), ("Come home", played)):
             self.assertEqual(unspoken(heard, played), heard)
+
+    def test_stray_words_in_a_shared_room(self):
+        guard = Guard()
+        now = time.monotonic()
+        guard.played("guest", now - 1, pcm(voice(4, 170)), "നാളെ വിളിക്കാം.")
+        self.assertEqual(guard.own_words("me", "Stop.", now - 0.5), "Stop.")
+        guard.path("me", "guest").leaks = True
+        self.assertEqual(guard.own_words("me", "Stop.", now - 0.5), "")
+        self.assertEqual(guard.own_words("me", "Please stop talking now", now - 0.5), "Please stop talking now")
+        self.assertEqual(guard.own_words("me", "The fifth cap in September", now - 9, sure=0.2), "")
 
     def test_breath_is_not_a_word(self):
         breath = rng.normal(0, 1, 16000) * np.hanning(16000) * 0.03

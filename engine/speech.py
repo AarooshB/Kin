@@ -81,6 +81,7 @@ class Interpreter:
         self.voices = {lang: PiperVoice.load(MODELS / "voices" / (name + ".onnx"))
                        for lang, name in VOICES.items()}
         self.meaning = None
+        self.sure = 1.0              # How much the last line sounded like English
         self.latest = None, ""
         # MLX keeps freed buffers for reuse without a limit. Phrases of every
         # length would let that grow to the size of the models themselves.
@@ -229,6 +230,7 @@ class Interpreter:
         languages = mx.softmax(heard[mx.array(tokenizer.all_language_tokens)])
         # Another language nearby would come out as English that nobody said.
         english = languages[tokenizer.all_language_codes.index("en")].item()
+        self.sure = english
         if english < 0.10 or (english < 0.30 and english < languages.max().item()):
             return ""
         result = task.run(features)[0]
@@ -255,7 +257,7 @@ class Interpreter:
             return result()
         heard = "" if stopped() else self.recognize(pcm, src)
         if clean and heard:
-            heard = clean(heard)
+            heard = clean(heard, self.sure if src == "en" else 1.0)
         if stopped() or not heard or (live and len(heard.split()) < 3):
             return result(heard)
         # The words are often complete before the pause that ends them. The
