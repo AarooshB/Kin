@@ -263,6 +263,10 @@ class Room:
         """The caller lost their connection moments ago and may be back."""
         return time.monotonic() - self.dropped.get(role, -self.REJOIN) < self.REJOIN
 
+    def heard_by(self, role):
+        """Someone is there to hear a translation, or may be back in a moment."""
+        return role in self.peers or self.rejoining(role)
+
     def languages(self, role):
         return ("en", self.language) if role == "me" else (self.language, "en")
 
@@ -310,8 +314,10 @@ class Room:
             if turn.pause is not pause:
                 await self.understand(role, peer, pause, lambda: peer.vad.guess is not pause and
                                       not any(phrase is pause for phrase in peer.waiting))
-                return True
-            if not turn.passed and turn.result.complete and peer.vad.quiet >= self.SETTLED:
+                # With nobody listening there is nothing to do until audio
+                # arrives. Asking again at once would never yield to the server.
+                return self.heard_by("guest" if role == "me" else "me")
+            if not turn.passed and turn.result and turn.result.complete and peer.vad.quiet >= self.SETTLED:
                 await self.deliver(role, peer, turn)
                 return True
             return False
@@ -330,7 +336,7 @@ class Room:
         listener = "guest" if role == "me" else "me"
         other = self.peers.get(listener)
         turn.result, turn.pause, turn.passed = None, None, False
-        if not other and not self.rejoining(listener):
+        if not self.heard_by(listener):
             return
         if not live and not turn.announced:
             turn.announced = True

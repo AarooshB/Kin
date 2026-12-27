@@ -413,6 +413,28 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
             await self.say(me, guest, bytes(FRAME * 10))
             self.assertEqual((await guest.read())["type"], "translation")
 
+    async def test_hanging_up_during_a_pause_does_not_freeze_the_server(self):
+        me, guest = await self.pair()
+        room, turns = self.c.room, []
+        advance = room.advance
+        async def counted(role, peer):
+            turns.append(role)
+            if len(turns) > 500:
+                room.closed = True      # Without this a spin could not be stopped.
+            return await advance(role, peer)
+        room.advance = counted
+        sound = np.random.default_rng(9).integers(-8000, 8000, 320 * 60, dtype="<i2").tobytes()
+        # A live attempt is still running when the pause and the hang-up arrive.
+        self.worker.gate.clear()
+        await self.say(me, guest, sound)
+        await self.say(me, guest, bytes(FRAME * 8))
+        await guest.ws.close()
+        self.assertEqual((await me.read())["type"], "left")
+        self.worker.gate.set()
+        await self.settle()
+        self.assertLess(len(turns), 50)
+        self.assertFalse(room.closed)
+
     async def test_fast_speech_is_joined_instead_of_dropped(self):
         me, guest = await self.pair()
         self.worker.gate.clear()
