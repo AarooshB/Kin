@@ -72,8 +72,11 @@ class TestEcho(unittest.TestCase):
         played = "I can't come home tomorrow. I've got work. I'll come on Saturday."
         self.assertEqual(unspoken("I can't come home tomorrow, I got work", played), "")
         self.assertEqual(unspoken("Okay, see you on Sunday then", played), "Okay, see you on Sunday then")
-        self.assertEqual(unspoken("Yes please. I'll come on Saturday.", played), "Yes please.")
         self.assertEqual(unspoken("നാളെ വരാൻ പറ്റില്ല", "നാളെ വരാൻ പറ്റില്ല. ജോലി ഉണ്ട്."), "")
+        # Ordinary words that both people happen to use are not an echo.
+        for heard, played in (("നാളെ വീട്ടിൽ വരാൻ പറ്റില്ല ജോലി ഉണ്ട്", "എക്സാം കഴിഞ്ഞിട്ട് ഞാൻ വീട്ടിൽ വരും."),
+                              ("I will come home on Sunday", played), ("Come home", played)):
+            self.assertEqual(unspoken(heard, played), heard)
 
     def test_breath_is_not_a_word(self):
         breath = rng.normal(0, 1, 16000) * np.hanning(16000) * 0.03

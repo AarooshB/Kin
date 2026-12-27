@@ -82,7 +82,7 @@ class TestSpeech(unittest.TestCase):
             ('ml', 'നീ എന്തെടുക്കുവാ', ['what are you doing']),
             ('hi', 'वो कल नहीं आएगी.', ['she', "not|n.t", 'tomorrow']),
             ('en', "I won't be able to come today.", ['ഇന്ന്', 'വരാൻ', 'പറ്റില്ല|കഴിയില്ല']),
-            ('en', 'What time are you coming tomorrow?', ['നാളെ', 'മണി|സമയ', 'വര']),
+            ('en', 'What time are you coming tomorrow?', ['നാളെ', 'മണി|സമയ|ടൈം', 'വര']),
             ('en', "I didn't say that.", ['പറ', 'ല്ല']),
         ]:
             with self.subTest(line=line):
@@ -98,13 +98,35 @@ class TestSpeech(unittest.TestCase):
         river = turn("We were walking along the river.")
         money = turn("Where did the money go?")
         shore = self.engine.translate("We sat on the bank.", "en", "ml", (river,))
-        self.assertRegex(shore, "കരയിൽ|തീരത്ത്")
+        self.assertRegex(shore, "കരയിൽ|തീരത്ത്|കടവത്ത്")
         self.assertNotRegex(shore, "ബാങ്ക്|പുഴയിലൂടെ")
         self.assertIn("ബാങ്ക", self.engine.translate("I went to the bank.", "en", "ml", (money,)))
         bus = turn("When is the bus coming?")
         answer = self.engine.translate("അഞ്ചിന്", "ml", "en", (bus,))
         self.assertRegex(answer.lower(), "at five|five o|at 5")
         self.assertNotIn("bus", answer.lower())
+
+    def test_conversation_is_not_recited(self):
+        # Kin once answered new lines with sentences from earlier in the call.
+        from engine.conversation import Turn
+        earlier = [("en", "I went to the doctor this morning. He said everything is fine."),
+                   ("ml", "I can't come home tomorrow. I have work. I'll come on Saturday."),
+                   ("ml", "It rained heavily here yesterday. The power went out. I couldn't sleep all night.")]
+        history = tuple(Turn(who, text, self.engine.translate(text, "en", "ml"), 9e9) for who, text in earlier)
+        for line, wanted in (("The UN also hopes to finalize a fund to help countries", "യു|ഫണ്ട്|രാജ്യ"),
+                             ("Soon, officers equipped with riot", "ഓഫീസ|റിയോട്ട്|പോലീസ"),
+                             ("My flight got cancelled", "ഫ്ലൈറ്റ്")):
+            reply = self.engine.translate(line, "en", "ml", history)
+            with self.subTest(line=line, reply=reply):
+                self.assertRegex(reply, wanted)
+                self.assertNotRegex(reply, "മഴ|ശനി|ഉറങ്ങ|ഡോക്ട")
+
+    def test_breath_is_silence(self):
+        rng = np.random.default_rng(0)
+        for lang in ("en", "ml", "hi"):
+            for _ in range(5):
+                breath = np.convolve(rng.normal(0, 1, 14000), np.ones(4) / 4, "same") * np.hanning(14000) * 900
+                self.assertEqual(self.engine.recognize(breath.astype("<i2").tobytes(), lang), "")
 
     def test_garbled_fragments(self):
         self.assertEqual(self.engine.translate("ക്ക താ ലാ ങ്ങ ങ്ങ", "ml", "en"), "")

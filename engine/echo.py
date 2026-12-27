@@ -52,18 +52,19 @@ def plain(word):
 
 
 def unspoken(heard, played):
-    """Take the words out of `heard` that repeat what was just played."""
-    words, known = heard.split(), [plain(w) for w in played.split()]
-    said = [plain(w) for w in words]
-    letters, source = "".join(said), "".join(known)
-    if not letters or not source:
+    """Empty if `heard` is a stretch of what was just played. People use the
+    same words as each other, so it takes several of them in the same order."""
+    said, known = ([plain(w) for w in text.split()] for text in (heard, played))
+    said, known = [w for w in said if w], [w for w in known if w]
+    if len(said) < 3:
         return heard
-    blocks = SequenceMatcher(None, letters, source, autojunk=False).get_matching_blocks()
-    if sum(b.size for b in blocks if b.size >= 3) >= 0.7 * len(letters):
-        return ""
-    runs = [b for b in SequenceMatcher(None, said, known, autojunk=False).get_matching_blocks() if b.size >= 3]
-    drop = {i for b in runs for i in range(b.a, b.a + b.size)}
-    return " ".join(w for i, w in enumerate(words) if i not in drop)
+    # Endings are often misheard, so words only need to be alike.
+    best = 0
+    for start in range(len(known) - 2):
+        there = known[start:start + len(said)]
+        same = sum(SequenceMatcher(None, a, b, autojunk=False).ratio() > 0.75 for a, b in zip(said, there))
+        best = max(best, same)
+    return "" if best >= max(3, 0.8 * len(said)) else heard
 
 
 def align(mic, ref):
@@ -85,6 +86,7 @@ def levels(samples):
 class Guard:
     KEEP = 14               # Seconds of each microphone to remember
     MARGIN = 2              # A person is louder than the leak by this much
+    TRACE = 0.02            # What is left of a device's own sound
     OPEN = 15               # Frames to keep listening after that, 300 ms
 
     def __init__(self):
@@ -107,8 +109,9 @@ class Guard:
             self.sounds.append(Sound(device, start, samples.astype(np.float32), text))
 
     def path(self, mic, device):
-        # Browsers already remove most of what their own device plays.
-        return self.paths.setdefault((mic, device), Path(leaks=False if mic == device else None))
+        # Browsers remove most of what their own device plays. Expect a trace.
+        own = Path(leaks=True, lag=0.2, gain=self.TRACE)
+        return self.paths.setdefault((mic, device), own if mic == device else Path())
 
     def near(self, now):
         """Sounds that a microphone could be hearing now."""
@@ -170,13 +173,14 @@ class Guard:
             again = clear >= FAIR and path.hint is not None and abs(lag - path.hint) < 0.2
             if clear >= SURE or (finished and again):
                 new = not path.leaks
+                floor = self.TRACE if role == sound.device else 0
                 path.leaks, path.misses = True, 0
                 path.lag = lag
                 there, here = levels(ref), levels(mic[best:best + len(ref)])
                 size = min(len(there), len(here))
                 loud = there[:size] > 0.3 * there.max(initial=1)
                 gain = float(np.median(here[:size][loud] / there[:size][loud])) if loud.any() else 0
-                path.gain = gain if new else max(gain, path.gain * 0.7)
+                path.gain = max(floor, gain if new else max(gain, path.gain * 0.7))
                 sound.done.add(role)
                 if new:
                     found = min(found or now, sound.start + path.lag)
@@ -185,7 +189,7 @@ class Guard:
                 path.misses += 1
                 path.hint = lag if clear >= FAIR else None
                 if path.leaks is None and length >= 2 or path.misses >= 3:
-                    path.leaks = False
+                    path.leaks, path.gain = role == sound.device, self.TRACE
         return found
 
     def own_words(self, role, heard, began):
@@ -193,15 +197,7 @@ class Guard:
         works when the leak is too faint or noisy to compare the sound."""
         now = time.monotonic()
         close = [s for s in list(self.sounds) if s.text and s.start < now and s.end + 1.2 > began]
-        left = unspoken(heard, " ".join(s.text for s in close)) if close else heard
-        if not left and heard:
-            for sound in close:
-                path, kept = self.path(role, sound.device), list(self.mics.get(role, ()))
-                if not path.leaks and unspoken(heard, sound.text) == "" and kept:
-                    mic = np.concatenate([b for _, b in kept if _ >= sound.start] or [np.zeros(FRAME)])
-                    path.gain = float(np.percentile(levels(mic), 75) / max(1, np.percentile(levels(sound.samples), 75)))
-                    path.leaks, path.lag, path.misses = True, 0.2, 0
-        return left
+        return unspoken(heard, " ".join(s.text for s in close)) if close else heard
 
     def unsure(self, role, began, now=None):
         """Speech began after a sound did. Nobody knows yet whether this

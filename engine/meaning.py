@@ -89,8 +89,11 @@ class Interpreter:
         head = (FROM_ENGLISH if src == "en" else TO_ENGLISH).format(name=NAMES[lang], shared=SHARED, **LANGUAGE[lang])
         said = "\n".join(("English speaker: " if t.speaker == "en" else NAMES[lang] + " speaker: ") + t.english
                          for t in history) or "(just started)"
+        who = "English" if src == "en" else NAMES[lang]
+        # Without a clear border the conversation was sometimes taken for the
+        # line itself and interpreted again.
         return self.tokenizer.apply_chat_template(
-            [{"role": "user", "content": f"{head}\n\nConversation so far:\n{said}\n\nInterpret only this line, nothing from the conversation above: {line}"}],
+            [{"role": "user", "content": f"{head}\n\nEarlier in the call, already interpreted, for understanding only:\n<earlier>\n{said}\n</earlier>\n\nThe {who} speaker now says this new line. Interpret this line and nothing else:\n<line>{line}</line>"}],
             add_generation_prompt=True, enable_thinking=False)
 
     def prefix(self, src, dst):
