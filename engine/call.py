@@ -312,7 +312,10 @@ class Room:
             return True
         if pause is not None:
             if turn.pause is not pause:
+                # This is asked from the translator's thread. A turn that is just
+                # ending has no guess and is not in `waiting` yet.
                 await self.understand(role, peer, pause, lambda: peer.vad.guess is not pause and
+                                      bool(peer.vad.active) and
                                       not any(phrase is pause for phrase in peer.waiting))
                 # With nobody listening there is nothing to do until audio
                 # arrives. Asking again at once would never yield to the server.

@@ -413,6 +413,21 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
             await self.say(me, guest, bytes(FRAME * 10))
             self.assertEqual((await guest.read())["type"], "translation")
 
+    async def test_a_turn_that_is_ending_is_not_abandoned(self):
+        me, guest = await self.pair()
+        sound = np.random.default_rng(9).integers(-8000, 8000, 8000, dtype="<i2").tobytes()
+        self.worker.gate.clear()
+        await self.say(me, guest, sound + bytes(FRAME * 8))
+        await self.settle()
+        vad = self.c.room.peers["me"].vad
+        guess = vad.guess
+        # The detector has let go of the turn but it has not been queued yet.
+        vad.restart([])
+        self.assertFalse(self.worker.cancelled[0]())
+        self.c.room.peers["me"].waiting.append(guess)
+        self.assertFalse(self.worker.cancelled[0]())
+        self.worker.gate.set()
+
     async def test_hanging_up_during_a_pause_does_not_freeze_the_server(self):
         me, guest = await self.pair()
         room, turns = self.c.room, []
