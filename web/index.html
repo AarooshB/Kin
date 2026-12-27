@@ -9,63 +9,57 @@
 <header><div class="brand"><img src="/mark.svg" alt="">Kin</div><div class="online">Translator ready</div></header>
 <main class="setup">
   <aside>
-    <div class="voices"><span>Hello</span><span id="namaste" lang="ml">നമസ്കാരം</span></div>
+    <div class="voices" aria-hidden="true"><span>Hello</span><span id="namaste" lang="ml">നമസ്കാരം</span></div>
     <div class="directions">
-      <div><b>You</b><span>English</span></div>
-      <svg viewBox="0 0 48 24" aria-label="Translated both ways"><path d="M3 7h42l-6-5M45 17H3l6 5"/></svg>
-      <div><b>Them</b><span id="theirLanguage">Malayalam</span></div>
+      <div>You<span>English</span></div>
+      <svg viewBox="0 0 48 24" role="img" aria-label="Translated both ways"><path d="M3 7h42l-6-5M45 17H3l6 5"/></svg>
+      <div>Them<span id="theirLanguage">Malayalam</span></div>
     </div>
   </aside>
   <section>
     <div id="form">
       <h1>Start a translated call</h1>
-      <p>You speak English and they speak their language. Each of you hears the other in your own, a moment behind.</p>
       <fieldset><legend>They speak</legend>
         <div class="choices">
           <label><input type="radio" name="language" value="ml" checked> Malayalam <span lang="ml" aria-hidden="true">മലയാളം</span></label>
           <label><input type="radio" name="language" value="hi"> Hindi <span lang="hi" aria-hidden="true">हिन्दी</span></label>
         </div>
       </fieldset>
-      <h3>Join from a laptop or phone</h3>
-      <p class="small">Open your English link here or scan it with a phone. Send them their own link in WhatsApp.</p>
       <button class="primary" id="create">Create call links</button>
       <button class="subtle" id="desktop">Use WhatsApp Web on this Mac</button>
       <p class="note" id="privacy">Call links use a temporary Cloudflare tunnel. Audio and video pass through this Mac. Kin doesn’t save recordings.</p>
     </div>
     <div id="phones" hidden>
-      <h1>Join your call</h1>
-      <p>Send their invitation, then join on this Mac or your phone.</p>
+      <h1>Your call</h1>
+      <div id="who" role="status">
+        <div><b>You</b><span class="state" id="meState">English</span><span class="checkState" id="meCheck">Waiting to join</span></div>
+        <div><b>Them</b><span class="state" id="guestState">Malayalam</span><span class="checkState" id="guestCheck">Waiting to join</span></div>
+      </div>
       <div id="preparing" hidden>
         <strong id="linkStatus">Preparing your shareable links…</strong>
         <span id="elapsed"></span>
-        <p class="note">You can join on this Mac now. Keep Kin running while the address is registered. Starting over resets the wait.</p>
+        <p class="note">You can join on this Mac now. Keep Kin running. Starting over resets the wait.</p>
       </div>
       <button class="primary" id="retry" hidden>Retry phone link</button>
       <div id="alternateOption" hidden>
         <p class="note">You can use localhost.run for this call. It will serve the phone page and relay the encrypted call. Your Mac still translates the audio.</p>
-        <button class="subtle" id="alternate">Use localhost.run for this call</button>
+        <button class="outline" id="alternate">Use localhost.run for this call</button>
       </div>
       <div id="shareLinks" hidden>
-        <h3>Send their invitation</h3>
+        <h3 class="step"><i>1</i> Send their invitation</h3>
         <button class="primary" id="copy">Copy Malayalam invitation</button>
-        <p id="copied" role="status"></p>
-        <input id="manual" readonly hidden aria-label="Call invitation">
-        <button class="subtle" id="copyEnglish">Copy my English link</button>
-        <p class="online" role="status">External links ready</p>
+        <p class="note">Then paste it in WhatsApp.</p>
       </div>
       <div id="joinStep">
-        <h3>Join in English</h3>
-        <a id="own" class="primary" target="_blank" rel="noopener">Join in English on this Mac</a>
-        <div class="scan"><img id="qr" alt="Your private join code" hidden>
-          <div role="status">
-            <p id="meState">You · English</p>
-            <span class="checkState" id="meCheck">Waiting to join</span>
-            <p id="guestState">Them</p>
-            <span class="checkState" id="guestCheck">Waiting to join</span>
-          </div>
-        </div>
+        <h3 class="step"><i>2</i> Join in English</h3>
+        <a id="own" class="primary" target="_blank" rel="noopener">Join on this Mac</a>
+        <p id="joinedHere">You’re on the call.</p>
+        <div class="scan"><img id="qr" alt="QR code to join in English on your phone" hidden></div>
+        <button class="subtle" id="copyEnglish">Copy my English link</button>
       </div>
-      <p class="note">Only two people can join. Keep your QR code private and the Mac awake. Empty rooms expire 15 minutes after the links are ready.</p>
+      <p id="copied" role="status"></p>
+      <input id="manual" readonly hidden aria-label="Call invitation">
+      <p class="note">Only two people can join. Keep your QR code private and this Mac awake. Empty rooms expire 15 minutes after the links are ready.</p>
     </div>
     <div id="bridge" hidden>
       <h1>WhatsApp Web</h1>

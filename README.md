@@ -6,11 +6,11 @@ A video call in the browser where one person speaks English and the other speaks
 
 1. Double-click **Kin.app** in this folder. If it is already running, click **Kin → Open Kin** in the Mac menu bar. Allow a little time for the languages to load.
 2. Choose **Malayalam** or **Hindi** and click **Create call links**. The Mac can join immediately. The QR code and invitation buttons appear once Kin verifies the public page. If Cloudflare is slow, keep Kin running. Starting over requests a new address and resets the wait.
-3. Click **Join in English on this Mac** or scan the QR code with the English speaker’s phone. Check for **You · English** on the call screen. Open in Safari on iPhone or Chrome on Android. Tap **Join video call** and allow the microphone and camera. You can also choose voice only.
+3. Click **Join on this Mac** or scan the QR code with the English speaker’s phone. Check for **You · English** on the call screen. Open in Safari on iPhone or Chrome on Android. Tap **Join video call** and allow the microphone and camera. You can also choose voice only.
 4. Tap **Share invite link**, choose WhatsApp and send the invitation to the other person. Return to the call page. On the Mac you can also click **Copy Malayalam invitation** or **Copy Hindi invitation** and paste that link into WhatsApp. Keep **Copy my English link** and the QR code for your device. The setup page at `127.0.0.1` works only on this Mac.
-5. They open their own link in Malayalam or Hindi, tap the large purple button and allow the microphone and camera. They need no account, app or language settings. On an iPhone, open the invitation in Safari and tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** to hear a Malayalam sample before joining. If WhatsApp’s built-in browser cannot use the microphone, open the link in Safari or Chrome.
+5. They open their own link in Malayalam or Hindi, tap the large purple button and allow the microphone and camera. They need no account, app or language settings. On an iPhone, open the invitation in Safari and tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** to hear a Malayalam sample before joining. If WhatsApp’s built-in browser cannot use the microphone, the page explains how to open the link in Safari or Chrome and offers a button to copy it. If the microphone was refused, the page shows where to switch it on.
 6. Talk normally. You can both speak while a translation plays. Each finished thought is translated and spoken while the person carries on. Keep the browser in the foreground. Headphones help if there is echo.
-7. Hang up on the phones. Click **End session and disable links** on the Mac to revoke both invitations, or use **Kin → Quit Kin and end calls**. Closing just the setup tab leaves the service running. Empty rooms expire 15 minutes after the invitation is ready or the last person leaves.
+7. Hang up on the phones. The red button asks **End the call?** first, so a stray touch cannot end it. Click **End session and disable links** on the Mac to revoke both invitations, or use **Kin → Quit Kin and end calls**. Closing just the setup tab leaves the service running. Empty rooms expire 15 minutes after the invitation is ready or the last person leaves.
 
 WhatsApp carries the invitation. The phones join a separate video call in their browsers. Do not start a simultaneous WhatsApp call, which could take over the microphone.
 
@@ -18,9 +18,9 @@ If the phone link fails, keep your English call open and choose **Retry phone li
 
 ### Captions and original voice
 
-Every call starts without captions, so nothing covers the picture. Tap **Captions** next to the call buttons to show a slim strip with the last line or two that you heard. Tap it again to hide it. The choice applies to that call only.
+Every call starts without captions, so nothing covers the picture. Tap **Captions** among the call buttons to show a slim strip with the last line or two that you heard. Tap it again to hide it. The choice applies to that call only.
 
-The English speaker can also switch on **Original voice** below the volume slider. It plays the other person's real microphone instead of the English voice and turns captions on. The other person sees a notice while this is on. Switching it off returns to spoken English and your earlier caption choice.
+The English speaker can also tap **Sound** and switch on **Original voice**. It plays the other person's real microphone instead of the English voice and turns captions on. The other person sees a notice while this is on. Switching it off returns to spoken English and your earlier caption choice.
 
 ### How it follows the conversation
 
@@ -33,15 +33,15 @@ The Mac holds up to eight delivered turns in room memory for three minutes each,
 ### Check the two microphones
 
 - On the join screen, click **Test microphone** or **മൈക്ക് പരിശോധിക്കൂ** and say a few words. This local test stops on sustained sound or after eight seconds. No test audio is saved or sent.
-- Once both people join, Kin checks the two microphones automatically. Say a few words on each device. Each caller sees a level meter. The Mac setup screen shows the results next to each name.
+- Once both people join, Kin checks the two microphones automatically. Say a few words on each device. Each caller has a level meter under **Sound**, and a warning appears over the picture if nothing is heard. The Mac setup screen shows the results next to each name.
 - **Mic picked up sound** means the browser detected sustained input. **Speech received** means that the Mac detected a spoken phrase. **Voice reached output** means the translated samples reached an active browser player. Only the listener can confirm that their speaker played the sound at a comfortable volume.
 - If a mic is unavailable, use the restart control and allow microphone access. If you see **No sound detected yet**, try speaking close to that device and check which microphone the browser is using.
 
 ### Check sound on the iPhone
 
 - Open the separate Malayalam invitation in Safari. Tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** on the join screen to hear a short sample. A speaker test is optional.
-- During a call, **വീണ്ടും കേൾക്കൂ** replays the last Malayalam reply. Drag the speaker slider below the mic meter to change the voice volume on that device. You can also use the iPhone’s volume buttons while the voice is playing. Check the audio output if a Bluetooth device is connected. If sound is interrupted, tap **ശബ്ദത്തിനായി ഇവിടെ തൊടൂ**.
-- Joining starts one continuous audio stream for translated speech. Before the first reply arrives, tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** inside the call to test the same stream with the microphone active. The last turn stays in memory for replay until another starts or you leave.
+- During a call, tap **ശബ്ദം** (**Sound**). **വീണ്ടും കേൾക്കൂ** replays the last Malayalam reply, and the slider changes the voice volume on that device. You can also use the iPhone’s volume buttons while the voice is playing. Check the audio output if a Bluetooth device is connected. If sound is interrupted, tap **ശബ്ദത്തിനായി ഇവിടെ തൊടൂ**.
+- Joining starts one continuous audio stream for translated speech. Before the first reply arrives, tap **ശബ്ദം** and then **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** inside the call to test the same stream with the microphone active. The last turn stays in memory for replay until another starts or you leave.
 
 ### Instructions you can send with the link
 
@@ -62,7 +62,7 @@ These examples play a synthetic English sentence, its translation, a synthetic r
 - Kin works on speech in 0.3 second steps. A pause of about 0.2 seconds passes on a complete thought. An unfinished one waits until a pause of 0.56 seconds in English or 0.7 seconds in Malayalam and Hindi. A pause never cuts off recognition of the rest of the sentence. At twelve seconds a turn is split at its quietest moment. Each phone uses its own invitation to identify the speaker. A language check helps reject sound from the wrong phone, but it can make mistakes. If testing side by side, use headphones and separate the phones.
 - A translated reply waits for up to five seconds while you are still speaking, so it does not talk over you.
 - Speech recognition and translation can make mistakes, particularly with accents, names, numbers and mixed languages. Your own transcript is never displayed.
-- Kin keeps both microphones open during playback unless someone taps **Mute**. Each device compares its microphone input with its own translated audio to reduce echo. **Skip this reply** stops just the current spoken translation. You can reply without pressing it.
+- Kin keeps both microphones open during playback unless someone taps **Mic on** to switch it off. A red bar then says so, and tapping it switches the mic back on. Each device compares its microphone input with its own translated audio to reduce echo. **Skip** stops just the current spoken translation. You can reply without pressing it.
 - The browser relays compressed video at up to eight frames per second, with a maximum long side of 512 pixels. Speech is compressed to a quarter of its size and has priority. On a weak connection the picture becomes smaller and slower. If a connection drops, the page reconnects on its own for up to two minutes. It then sends the last six seconds of speech and plays replies from the previous 30 seconds. One caller's bad connection does not hold up the other. If a link expired, create fresh links.
 - Phones need no paid API or app. The installed models are local. For remote access Kin uses a [temporary Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), a development service with no uptime guarantee. A network that blocks trycloudflare.com can prevent connections.
 - Ask both callers for consent. The Mac receives and processes both callers’ speech and video. Kin encrypts the media between each browser and the Mac using a separate link key for each caller. The Mac can read the media. This is outside WhatsApp’s call encryption. Cloudflare serves the page and relays network traffic. Treat both links as private access credentials. Anyone with an unexpired link can join its vacant seat. Call audio, captions and video are held in memory. The app does not save recordings or transcripts. Links can remain in browser history, messages or the clipboard.

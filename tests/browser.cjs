@@ -14,6 +14,19 @@ const launch = async () => {
     p.on('console', msg => { if (msg.type() === 'error') console.log(msg.text().split('http')[0]); });
     p.setDefaultTimeout(18000);
   };
+  // Sound settings sit behind one button. Open it, act, and close it again.
+  async function inSound(p, act) {
+    if (!await p.isVisible('#sheet')) await p.click('#more');
+    await act();
+    if (await p.isVisible('#sheet')) await p.click('#sheetClose');
+  }
+  const replay = p => inSound(p, () => p.click('#replay'));
+  const micDetected = p => inSound(p, () => p.waitForSelector('#micCheck[data-state=detected]'));
+  async function hangUp(p) {
+    await p.click('#hang');
+    assert.equal(await p.isVisible('#stage'),true,'one tap ended the call');
+    await p.click('#endYes');
+  }
   async function joinDevice(browser, link, who, laptop=false) {
     const p = await browser.newPage(laptop ? {viewport:{width:1280,height:820}} :
       {viewport:who === 'me' ? {width:390,height:844} : {width:360,height:780}, isMobile:true, hasTouch:true});
@@ -254,10 +267,10 @@ const launch = async () => {
       assert.equal(await me.innerText('#speech'),'');
       assert.doesNotMatch(await me.innerText('#hint'),/call you|tomorrow/i);
       assert.equal(await count(me),0);
-      await me.waitForSelector('#micCheck[data-state=detected]');
+      await micDetected(me);
       await waitUntilQuiet(them);
       await them.waitForTimeout(1200);
-      assert.equal(await count(me),0,'the guest speaker echoed into her microphone');
+      assert.equal(await count(me),0,'the guest speaker echoed into their microphone');
       if (lang === 'ml') {
         assert.equal(await them.evaluate(()=>window.captures),1);
       }
@@ -271,7 +284,7 @@ const launch = async () => {
       await them.waitForSelector('#speech:empty',{state:'attached',timeout:4000});
       assert.equal(await them.innerText('#speech'),'');
       assert.equal(await them.isVisible('#captions'),false);
-      await them.waitForSelector('#micCheck[data-state=detected]');
+      await micDetected(them);
       await waitUntilQuiet(me);
       await me.waitForTimeout(1200);
       await admin.waitForFunction(()=>['meCheck','guestCheck'].every(id=>{
@@ -294,7 +307,7 @@ const launch = async () => {
       console.log(lang, 'One-way captions, voice, and echo rejection passed for each direction');
       // Both people start talking *over* their own translated playback.
       // The previous half-duplex client dropped these microphone frames.
-      await Promise.all([me,them].map(p=>p.click('#replay')));
+      await Promise.all([me,them].map(replay));
       await Promise.all([me,them].map(p=>received(p,2)));
       await Promise.all([me,them].map(p=>p.waitForSelector('#interrupt')));
       const suffix = lang === 'ml' ? '-overlap' : '';
@@ -327,7 +340,7 @@ const launch = async () => {
           el.value='1'; el.dispatchEvent(new Event('input'));
         });
       }
-      await Promise.all([me,them].map(p=>p.click('#replay')));
+      await Promise.all([me,them].map(replay));
       await Promise.all([me,them].map(p=>received(p,4)));
       assert.equal(await them.evaluate(()=>window.captures),1);
       assert.equal(await me.evaluate(()=>window.captures),2);
@@ -340,12 +353,14 @@ const launch = async () => {
       }
       console.log('Speaker output, mic recovery and replay passed',lang);
       await them.waitForTimeout(900);
-      // In live mode the speaker's actual audio should start before her
+      // In live mode the speaker's actual audio should start before their
       // utterance ends. Captions must arrive independently of English TTS.
       assert.equal(await them.isVisible('#liveChoice'),false);
-      await me.check('#liveVoice');
-      await them.waitForSelector('#liveNotice');
-      assert.equal(await me.isVisible('#replay'),false);
+      await inSound(me, async () => {
+        await me.check('#liveVoice');
+        await them.waitForSelector('#liveNotice');
+        assert.equal(await me.isVisible('#replay'),false);
+      });
       assert.equal(await count(me),4);
       await me.evaluate(()=>{window.originalSamples=[]});
       await speak(them,lang);
@@ -372,7 +387,7 @@ const launch = async () => {
       assert.equal(await me.evaluate(()=>window.captures),2);
       await me.waitForTimeout(500);
       assert.equal(await count(me),5,'translated speech echoed back on the live mic');
-      await me.uncheck('#liveVoice');
+      await inSound(me, () => me.uncheck('#liveVoice'));
       await them.waitForSelector('#liveNotice',{state:'hidden'});
       assert.equal(await me.innerText('#speech'),'');
       await speak(them,lang);
@@ -380,7 +395,7 @@ const launch = async () => {
       await me.locator('#speech').filter({hasText:englishReply}).waitFor();
       await waitUntilQuiet(me);
       console.log(lang, 'Original audio, English subtitles, translated return speech and live switching passed');
-      await them.click('#replay');
+      await replay(them);
       await received(them,6);
       // A browser interruption must preserve the interrupted phrase for a tap.
       await them.evaluate(()=>window.output.context.suspend());
@@ -393,9 +408,9 @@ const launch = async () => {
       if (await them.isVisible('#interrupt')) await them.tap('#interrupt');
       await waitUntilQuiet(them);
       await them.waitForTimeout(900);
-      await me.click('#hang');
+      await hangUp(me);
       await them.waitForSelector('#waiting');
-      await them.click('#hang');
+      await hangUp(them);
       await admin.click('#stop');
       await admin.waitForSelector('#form');
       await me.close();await them.close();
