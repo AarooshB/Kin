@@ -35,7 +35,7 @@ async def run():
                 src, dst = room.languages("guest" if role == "me" else "me")
                 args = src, dst, False, "ശരി" if dst == "ml" else "Okay", tone, 0
                 if role in room.peers:
-                    await Room.play(room.peers[role], *args)
+                    await room.play(role, room.peers[role], *args)
                 else:
                     room.missed[role].append((asyncio.get_running_loop().time() + 30, *args))
             elif action == "end":

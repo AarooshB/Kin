@@ -311,6 +311,9 @@ const launch = async () => {
       await Promise.all([me,them].map(p=>received(p,2)));
       await Promise.all([me,them].map(p=>p.waitForSelector('#interrupt')));
       const suffix = lang === 'ml' ? '-overlap' : '';
+      // Still over the playback, but late enough that the reply is heard after it
+      // with a silence between. Replies are counted by the silences.
+      await them.waitForTimeout(700);
       await Promise.all([speak(me,'en'+suffix), speak(them,lang+suffix)]);
       for (const page of [me,them]) {
         assert.equal(await page.evaluate(()=>window.micTrack.enabled && window.micTrack.readyState === 'live'),true);
