@@ -270,8 +270,11 @@ class Controller:
                 "http://" + request.host != self.admin or request.headers.get("X-Call") != "local"):
             raise web.HTTPForbidden()
         async with self.lock:
-            data = await request.json()
-            op = data.get("action")
+            try:
+                data = await request.json()
+                op = data.get("action")
+            except (ValueError, AttributeError):
+                raise web.HTTPBadRequest()
             if op == "stop":
                 await self.stop()
                 self.error = None
