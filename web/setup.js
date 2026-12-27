@@ -1,13 +1,13 @@
 import {AudioBus, Channel, stopStream, microphone} from './media.js';
 const $ = id => document.getElementById(id);
 const pick = () => document.querySelector('[name=language]:checked').value;
-let state, bridge, poll;
+let state, bridge, poll, unreachable;
 function languages(lang) {
   $('namaste').lang = lang;
   $('namaste').textContent = lang === 'ml' ? 'നമസ്കാരം' : 'नमस्ते';
   const language = lang === 'ml' ? 'Malayalam' : 'Hindi';
   $('theirLanguage').textContent = language;
-  $('guestState').textContent = 'Them · ' + language;
+  $('guestState').textContent = language;
   $('copy').textContent = 'Copy ' + language + ' invitation';
   localStorage.setItem('language', lang);
 }
@@ -42,7 +42,9 @@ function present(data) {
   $('progress').textContent = data.error || '';
   if (data.language) languages(data.language);
   if (data.mode === 'phones') {
-    $('qr').hidden = $('shareLinks').hidden = !data.guest;
+    $('qr').hidden = $('shareLinks').hidden = $('copyEnglish').hidden = !data.guest;
+    // With no link to send yet, joining is the only step.
+    document.querySelector('#joinStep i').hidden = !data.guest;
     $('preparing').hidden = !data.pending;
     $('retry').hidden = data.pending || !!data.guest;
     $('alternateOption').hidden = $('retry').hidden;
@@ -67,9 +69,13 @@ async function request(action, mode) {
   if (!response.ok) throw Error();
   return response.json();
 }
-let busy = false;
-async function control(action, mode) {
-  if (busy) return;
+let busy = false, queued = Promise.resolve();
+// A status check that is in flight must not swallow a button press.
+function control(action, mode) {
+  if (action === 'state' && busy) return;
+  return queued = queued.then(() => act(action,mode));
+}
+async function act(action, mode) {
   busy = true;
   if (action === 'start') $('progress').textContent = mode === 'phones' ? 'Opening your call…' : '';
   if (action !== 'state') $('create').disabled = $('desktop').disabled = $('retry').disabled = $('alternate').disabled = true;
@@ -80,7 +86,14 @@ async function control(action, mode) {
       if (current.mode) return present(current);
     }
     present(await request(action,mode));
-  } catch { $('progress').textContent = 'Check that Kin is running on this Mac, then reload.'; }
+    if (unreachable) $('progress').textContent = state?.error || '';
+    unreachable = false;
+  } catch {
+    unreachable = true;
+    $('progress').textContent = 'Can’t reach Kin. Check that it is running on this Mac.';
+    // Keep trying, so that the page recovers by itself.
+    poll ||= setInterval(() => control('state'), 3000);
+  }
   finally {
     $('create').disabled = $('desktop').disabled = $('retry').disabled = $('alternate').disabled = false;
     busy = false;
