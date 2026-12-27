@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kin · Family calls</title>
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/style.css">
+</head>
+<body class="desktop">
+<header><div class="brand"><img src="/mark.svg" alt="">Kin</div><div class="online">Translator ready</div></header>
+<main class="setup">
+  <aside>
+    <div class="voices"><span>Hello</span><span id="namaste" lang="ml">നമസ്കാരം</span></div>
+    <div class="directions">
+      <div><b>You</b><span>English</span></div>
+      <svg viewBox="0 0 48 24" aria-label="Translated both ways"><path d="M3 7h42l-6-5M45 17H3l6 5"/></svg>
+      <div><b>Grandma</b><span id="herLanguage">Malayalam</span></div>
+    </div>
+  </aside>
+  <section>
+    <div id="form">
+      <h1>Call Grandma</h1>
+      <p>Speak English. Grandma hears her language. You can hear English or listen to her voice with English subtitles.</p>
+      <fieldset><legend>Grandma speaks</legend>
+        <div class="choices">
+          <label><input type="radio" name="language" value="ml" checked> Malayalam</label>
+          <label><input type="radio" name="language" value="hi"> Hindi</label>
+        </div>
+      </fieldset>
+      <h3>Join from a laptop or phone</h3>
+      <p class="small">Open your English link here or scan it with a phone. Send Grandma her own link in WhatsApp.</p>
+      <button class="primary" id="create">Create call links</button>
+      <button class="subtle" id="desktop">Use WhatsApp Web on this Mac</button>
+      <p class="note" id="privacy">Call links use a temporary Cloudflare tunnel. Audio and video pass through this Mac. Kin doesn’t save recordings.</p>
+    </div>
+    <div id="phones" hidden>
+      <h1>Join your family call</h1>
+      <p>Join here or scan your English QR code. Send the other caller their own invitation.</p>
+      <a id="own" class="primary" target="_blank" rel="noopener">Join in English on this Mac</a>
+      <div class="scan"><img id="qr" alt="Your private join code" hidden>
+        <div role="status">
+          <p id="meState">You · English</p>
+          <span class="checkState" id="meCheck">Waiting to join</span>
+          <p id="familyState">Grandma</p>
+          <span class="checkState" id="familyCheck">Waiting to join</span>
+        </div>
+      </div>
+      <div id="preparing" hidden>
+        <strong id="linkStatus">Preparing your shareable links…</strong>
+        <span id="elapsed"></span>
+        <p class="note">You can join on this Mac now. Keep Kin running while the address is registered. Starting over resets the wait.</p>
+      </div>
+      <button class="primary" id="retry" hidden>Retry phone link</button>
+      <div id="alternateOption" hidden>
+        <p class="note">You can use localhost.run for this call. It will serve the phone page and relay the encrypted call. Your Mac still translates the audio.</p>
+        <button class="subtle" id="alternate">Use localhost.run for this call</button>
+      </div>
+      <div id="shareLinks" hidden>
+        <p class="online" role="status">External links ready</p>
+        <button class="primary" id="copy">Copy Malayalam invitation</button>
+        <button class="subtle" id="copyEnglish">Copy my English link</button>
+        <input id="manual" readonly hidden aria-label="Call invitation">
+        <p id="copied" role="status"></p>
+      </div>
+      <p class="note">Only two people can join. Keep your QR code private and the Mac awake. Empty rooms expire 15 minutes after the links are ready.</p>
+    </div>
+    <div id="bridge" hidden>
+      <h1>WhatsApp Web</h1>
+      <p class="small">For Chrome on this Mac only. Wear headphones and tell her you’re using translation.</p>
+      <ol>
+        <li>Install <a href="https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg">BlackHole 2ch</a> once and restart. Leave your Mac’s default input and output on real devices.</li>
+        <li>Start a video call in <a href="https://web.whatsapp.com/" rel="noopener" target="_blank">WhatsApp Web</a>. In the call settings, use <b>BlackHole 2ch</b> as its microphone.</li>
+        <li>Press Connect below. Choose only the WhatsApp tab and enable <b>Share tab audio</b>.</li>
+      </ol>
+      <button class="primary" id="connect">Connect WhatsApp tab</button>
+      <section id="live" hidden>
+        <strong>Grandma · English captions</strong>
+        <p id="theirs" aria-live="polite">Listening for Grandma…</p>
+        <p id="mine" role="status"></p>
+      </section>
+      <p class="note">To return to ordinary calls, stop here and switch WhatsApp’s microphone back. Stop translation before opening another chat.</p>
+    </div>
+    <p role="status" id="progress"></p>
+    <button id="stop" class="subtle" hidden>End session</button>
+  </section>
+</main>
+<script type="module" src="/setup.js"></script>
+</body>
+</html>

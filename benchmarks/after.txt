@@ -1,0 +1,16 @@
+en ml 294 I will call you tomorrow. I will call you tomorrow. → ഞാൻ നാളെ വിളിക്കാം.
+en hi 180 Have you eaten breakfast? Have you eaten breakfast? → नाश्ता कर लिया?
+hi en 201 आप कैसे हैं? आप कैसे हैं? → How are you?
+ml en 327 ഞാൻ നാളെ വിളിക്കാം. ഞാൻ നാളെ വിളിക്കാം → I'll call you tomorrow.
+hi en 197 खाना खा लिया? खाना खालिया → Have you eaten?
+hi en 189 अभी नहीं। अभी नहीं. → Not now.
+hi en 311 मैं कल घर आऊँगा। मैं कल घर आउंगा → I'll be home tomorrow.
+en ml 190 When are you coming home? When are you coming home? → എപ്പോഴാ വീട്ടിൽ വരുന്നത്?
+en ml 288 I will call you tomorrow. I will call you tomorrow. → ഞാൻ നാളെ വിളിക്കാം.
+en hi 182 Have you eaten breakfast? Have you eaten breakfast? → नाश्ता कर लिया?
+hi en 190 आप कैसे हैं? आप कैसे हैं? → How are you?
+ml en 400 ഞാൻ നാളെ വിളിക്കാം. ഞാൻ നാളെ വിളിക്കാം → I'll call you tomorrow.
+hi en 189 खाना खा लिया? खाना खालिया → Have you eaten?
+hi en 185 अभी नहीं। अभी नहीं. → Not now.
+hi en 306 मैं कल घर आऊँगा। मैं कल घर आउंगा → I'll be home tomorrow.
+en ml 190 When are you coming home? When are you coming home? → എപ്പോഴാ വീട്ടിൽ വരുന്നത്?

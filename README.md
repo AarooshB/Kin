@@ -1,0 +1,108 @@
+# Kin · Family calls
+
+Speak English and choose between a spoken English translation and Grandma’s own voice with English subtitles. Grandma speaks and hears Malayalam by default, or Hindi if selected. Both invitations work on a laptop or a phone. Each link sets the speaker’s language. The Mac runs the speech models and needs to stay online with its lid open.
+
+## First call
+
+1. Double-click **Kin.app** in this folder. If it is already running, click **Kin → Open Kin** in the Mac menu bar. Allow a little time for the languages to load.
+2. Choose **Malayalam** or **Hindi** and click **Create call links**. The Mac can join immediately. The QR code and invitation buttons appear once Kin verifies the public page. If Cloudflare is slow, keep Kin running. Starting over requests a new address and resets the wait.
+3. Click **Join in English on this Mac** or scan the QR code with the English speaker’s phone. Check for **You · English** on the call screen. Open in Safari on iPhone or Chrome on Android. Tap **Join video call** and allow the microphone and camera. You can also choose voice only.
+4. Tap **Share her link**, choose WhatsApp and send the invitation to Grandma. Return to the call page. On the Mac you can also click **Copy Malayalam invitation** or **Copy Hindi invitation** and paste that link into WhatsApp. Keep **Copy my English link** and the QR code for your device. The setup page at `127.0.0.1` works only on this Mac.
+5. Grandma opens her separate link in Malayalam or Hindi, taps the large purple button and allows the microphone and camera. She needs no account, app or language settings. On an iPhone, open the invitation in Safari and tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** to hear a Malayalam sample before joining. If WhatsApp’s built-in browser cannot use the microphone, open the link in Safari or Chrome.
+6. Talk normally. You can both speak while a translation plays. Kin translates a phrase at a time, usually at a natural pause. Keep the browser in the foreground. Headphones help if there is echo.
+7. Hang up on the phones. Click **End session and disable links** on the Mac to revoke both invitations, or use **Kin → Quit Kin and end calls**. Closing just the setup tab leaves the service running. Empty rooms expire 15 minutes after the invitation is ready or the last person leaves.
+
+WhatsApp carries the invitation. The phones join a separate video call in their browsers. Do not start a simultaneous WhatsApp call, which could take over the microphone.
+
+If the phone link fails, keep your English call open and choose **Retry phone link** on the Mac setup page. **Use localhost.run for this call** is a separate, opt-in option. If selected, [localhost.run](https://localhost.run/docs/free-tier) serves the page and relays encrypted media in place of Cloudflare. Free addresses can rotate. Keep this Mac awake, and create fresh links if a phone loses access.
+
+### Hear her voice with English subtitles
+
+On the English invitation, switch on **Her voice + English subtitles** before joining or **Her voice + subtitles** below the volume slider during the call. Turn it off to return to spoken English. English audio is the default on a new link. The browser remembers your choice for that call site when storage is available.
+
+With the switch on, you hear her microphone live, including background sounds. English subtitles appear as the Mac translates each phrase, usually just after a pause. Kin skips the English voice synthesis and hides replay for live audio. Her device shows a notice while you're listening to her original voice. She can still mute, and your English always goes to her as translated speech with captions.
+
+### Follow the conversation
+
+Tap **A+** to enlarge captions. **Recent replies** shows up to three incoming translations, including the current one. Replay does not add another copy. Switching listening modes, leaving or losing the other caller clears the list. Captions stay on the listener’s device in memory.
+
+Kin uses everyday Hindi and Malayalam for common family questions and replies. For other speech, Kin compares alternative translations of the current phrase with and without recent conversation. A second model checks how well each translation explains the original words. For example, mentioning a river can change “bank” from a financial institution to the shore. Very weak matches trigger a request to repeat. Background speech and recognition errors can still affect the result.
+
+The Mac holds up to two delivered turns in both languages in room memory for 18 seconds each. Only complete turns that fit the model’s context budget are used. The room clears them on mute, a listening mode change, disconnect or call end. Kin does not write call text to disk. The listener's recent replies panel is separate.
+
+### Check the two microphones
+
+- On the join screen, click **Test microphone** or **മൈക്ക് പരിശോധിക്കൂ** and say a few words. This local test stops on sustained sound or after eight seconds. No test audio is saved or sent.
+- Once both people join, Kin checks the two microphones automatically. Say a few words on each device. Each caller sees a level meter. The Mac setup screen shows the results next to each name.
+- **Mic picked up sound** means the browser detected sustained input. **Speech received** means that the Mac detected a spoken phrase. **Voice reached output** means the translated samples reached an active browser player. Only the listener can confirm that their speaker played the sound at a comfortable volume.
+- If a mic is unavailable, use the restart control and allow microphone access. If you see **No sound detected yet**, try speaking close to that device and check which microphone the browser is using.
+
+### Check sound on the iPhone
+
+- Grandma should open the separate Malayalam invitation in Safari. Tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** on the join screen to hear a short sample. A speaker test is optional.
+- During a call, **വീണ്ടും കേൾക്കൂ** replays the last Malayalam reply. Drag the speaker slider below the mic meter to change the voice volume on that device. You can also use the iPhone’s volume buttons while the voice is playing. Check the audio output if a Bluetooth device is connected. If sound is interrupted, tap **ശബ്ദത്തിനായി ഇവിടെ തൊടൂ**.
+- **Sent to Grandma** confirms the Mac sent a translation. Joining starts one continuous audio stream for translated replies. Before the first reply arrives, tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** inside the call to test the same stream with the microphone active. The last reply stays in memory for replay until another reply starts, you leave or the other caller disconnects.
+
+### Instructions you can send with her link
+
+**മലയാളം**  
+ലിങ്ക് തുറന്ന് **വീഡിയോ കോളിൽ ചേരുക** എന്ന ബട്ടൺ അമർത്തൂ. മൈക്കും ക്യാമറയും ഉപയോഗിക്കാൻ അനുമതി നൽകൂ. മലയാളത്തിൽ സംസാരിച്ചാൽ മതി. മറുപടിയും മലയാളത്തിൽ കേൾക്കാം.
+
+**हिंदी**  
+लिंक खोलकर **वीडियो कॉल से जुड़ें** दबाएँ। माइक्रोफ़ोन और कैमरा इस्तेमाल करने की अनुमति दें। हिंदी में बोलें। जवाब भी हिंदी में सुनाई देगा।
+
+### Try the voices
+
+[English and Malayalam](examples/Malayalam.wav) · [English and Hindi](examples/Hindi.wav)
+
+These examples play a synthetic English sentence, its translation, a synthetic response and the English translation of that response.
+
+## What to expect
+
+- The Mac processes short phrases as you talk. The speech detector waits about 420 ms at a pause, looks for a 320 ms pause after 4.8 seconds, and splits continuous speech at about nine seconds. Recognition, playback, queuing and network transit add time. Each phone uses its own invitation to identify the speaker. A language check helps reject sound from the wrong phone, but it can make mistakes. If testing side by side, use headphones and separate the phones.
+- Speech recognition and translation can make mistakes, particularly with accents, names, numbers and mixed languages. Each listener sees the other caller’s translated words. Your own transcript is never displayed.
+- Kin keeps both microphones open during playback unless someone taps **Mute**. Each device compares its microphone input with its own translated audio to reduce echo. **Skip this reply** stops just the current spoken translation. You can reply without pressing it.
+- The browser relays compressed video at up to eight frames per second, with a maximum long side of 512 pixels. Use voice only on a slow connection. If a call drops, open the same link and rejoin. If it expired, create fresh links.
+- Phones need no paid API or app. The installed models are local. For remote access Kin uses a [temporary Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), a development service with no uptime guarantee. A network that blocks trycloudflare.com can prevent connections.
+- Ask both callers for consent. The Mac receives and processes both callers’ speech and video. Kin encrypts the media between each browser and the Mac using a separate link key for each caller. The Mac can read the media. This is outside WhatsApp’s call encryption. Cloudflare serves the page and relays network traffic. Treat both links as private access credentials. Anyone with an unexpired link can join its vacant seat. Call audio, captions and video are held in memory. The app does not save recordings or transcripts. Links can remain in browser history, messages or the clipboard.
+
+## Optional WhatsApp Web route on Mac
+
+Choose **Use WhatsApp Web on this Mac** if you want Grandma to answer a normal WhatsApp video call on her phone. This experimental mode requires Chrome, headphones and the [BlackHole 2ch virtual audio driver](https://existential.audio/blackhole/) on your Mac only. The driver is unnecessary for the two-phone option.
+
+1. Install the driver once and restart. Keep your Mac’s default audio input and output on real devices.
+2. Open [WhatsApp Web](https://web.whatsapp.com/) in a separate Chrome tab and start a video call. Choose **BlackHole 2ch** as WhatsApp’s microphone. If your Web build doesn’t offer device selection, use **Create call links** instead.
+3. Click **Connect WhatsApp tab** in Kin. Share only the WhatsApp tab, with tab audio enabled. Allow your physical microphone. Kin processes the tab audio locally and sends only the translation of your microphone to BlackHole.
+4. Stop the bridge before switching chats or leaving the call. Reset WhatsApp’s microphone to your physical device afterwards. The bridge cannot see the state of WhatsApp’s mute control or whether your WhatsApp call ended.
+
+This route was tested with simulated audio devices. A real WhatsApp account, BlackHole installation and live video call have not been tested.
+
+## Rebuild and test on Apple silicon
+
+Keep the launcher inside the project folder. The local build uses Python 3.11, Apple's Swift compiler, a Metal-capable Mac and roughly 7 GB for the environment and language models. Double-click **Setup.command** for a fresh checkout. It creates the virtual environment, downloads the pinned weights and tunnel helper, verifies the files, builds the app and opens it. It requires no WhatsApp credentials. Existing incorrect model files should be moved out of the models folder before rerunning setup.
+
+For development, run these from the project root after setup.
+
+```sh
+.venv/bin/python -m unittest discover -v
+npm ci
+npm run test:audio
+npx playwright install chromium webkit
+.venv/bin/python -m tests.samples
+.venv/bin/python -m tests.run_browser
+```
+
+Run `.venv/bin/python -m tests.profile_speech .runtime/profile` to time eight synthesized phrases twice after warmup and generate a wall-clock flame graph from a third pass. The graph measures selected functions. MLX evaluates lazily, so the language detection bar includes shared encoder work. Hover on a bar to read its full duration.
+
+On this Mac the initial optimization reduced average processing from [405 ms](benchmarks/before.txt) to [239 ms](benchmarks/after.txt). The larger models and reverse scoring averaged [272 ms](benchmarks/quality.txt) on the same isolated phrases ([graph](benchmarks/quality.svg)). This benchmark does not exercise recent turns, which add processing time. Compare the [original graph](benchmarks/before.svg) with the [optimized graph](benchmarks/after.svg). Each graph spans its own total. Speech synthesis can vary between runs. The mix includes common phrases with direct translations. These figures exclude pause detection, queuing, network time and playback.
+
+The audio tests check echo removal and preservation of overlapping speech. The browser test uses synthetic microphones and canvas video in Chromium and mobile-sized WebKit. It checks denied access, silent input, mic recovery, listener-only captions, rendered video, mute, camera toggling, hangup and simulated WhatsApp Web routing. It also measures the volume boost and transcribes both listeners’ output, including a test where both callers speak over translated playback with simulated speakerphone echo. The subtitle tests check that original audio starts during the phrase, that the English translation appears without a second voice and that changing modes preserves translated speech in the other direction.
+
+To run the optional remote Malayalam smoke test, use `.venv/bin/python -m tests.run_browser --tunnel`. This creates a temporary public endpoint and closes it when the test finishes. The separate `.venv/bin/python -m tests.tunnel` checks link access and isolation of the local controls.
+
+### Model credits
+
+- [MLX Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo) recognizes English and Hindi.
+- [AI4Bharat IndicConformer](https://huggingface.co/jeswinjestin/sherpa-onnx-nemo-ctc-indicconformer-malayalam), packaged by jeswinjestin, recognizes Malayalam through sherpa-onnx. The downloaded ONNX metadata is corrected from a subsampling factor of 8 to 4 to match the model’s output length. Model credit under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Gala et al., [IndicTrans2](https://github.com/AI4Bharat/IndicTrans2), TMLR 2023. The [English-to-Indic](https://huggingface.co/manasdutta04/indictrans2-en-indic-dist-200M-ct2) and [Indic-to-English](https://huggingface.co/manasdutta04/indictrans2-indic-en-dist-200M-ct2) compact conversions are by manasdutta04. The larger [English-to-Indic](https://huggingface.co/AI-pro11/indictrans2-en-indic-ct2-int8) and [Indic-to-English](https://huggingface.co/AI-pro11/indictrans2-indic-en-ct2-int8) weights use the same tokenizers. Older installations with only the compact files can run the same scoring procedure. Run Setup.command to add the larger models.
+- [Piper voices](https://huggingface.co/rhasspy/piper-voices) supply Amy, Arjun and Rohan. Check the individual model cards and data licenses before redistribution. This setup is for personal use.

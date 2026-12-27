@@ -1,0 +1,10 @@
+.venv/
+.runtime/
+models/
+*.pyc
+__pycache__/
+*.app/
+.build/
+.DS_Store
+
+node_modules/
