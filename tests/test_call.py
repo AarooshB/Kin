@@ -8,9 +8,9 @@ from aiohttp import ClientSession, WSServerHandshakeError, WSMsgType
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import numpy as np
 
-from engine.call import FRAME, Phrases, Room
+from engine.call import FRAME, Phrases, Room, Speech
 from engine.server import Controller, listen
-from engine.speech import Translation
+from engine.speech import Interpreter, Translation
 
 
 class TestPhrases(unittest.TestCase):
@@ -66,6 +66,20 @@ class TestPhrases(unittest.TestCase):
         self.assertIn(len(output[0])//FRAME, range(540, 546))
         self.assertTrue(b"".join(output).startswith(b"".join(stream[:645])))
 
+    def test_long_speech_ends_in_a_pause_at_the_window_limit(self):
+        detector = Phrases()
+        class Always:
+            def is_speech(self, block, rate):
+                return True
+        detector.vad = Always()
+        loud, quiet = b"\x0a\x20" * (FRAME//2), bytes(FRAME)
+        # Two brief pauses. The first is where we split a 12-second window.
+        # The tail has already passed the second pause's speculation point.
+        stream = [loud]*540 + [quiet]*6 + [loud]*46 + [quiet]*38
+        output = [phrase for block in stream for phrase in detector.feed(block)]
+        self.assertEqual(len(output), 2)
+        self.assertEqual(b"".join(output), b"".join(stream[:592 + Phrases.HINT]))
+
 
 class TestCodec(unittest.TestCase):
     def test_speech_survives_and_packets_stand_alone(self):
@@ -85,6 +99,23 @@ class TestCodec(unittest.TestCase):
                 decode(bad)
 
 
+class TestTurn(unittest.TestCase):
+    def test_only_the_current_turn_remembers_a_translation(self):
+        # Two speakers can alternate on a single long-lived model worker.
+        engine = Interpreter.__new__(Interpreter)
+        engine.meaning = True
+        engine.recognize = lambda pcm, lang: "A short line."
+        def translate(turn):
+            return engine.process(b"", "ml", "en", synthesize=False, memo=turn.memo).translated
+        with patch.object(engine, "translate", side_effect=["One.", "Two.", "Three."]) as translator:
+            first = Speech()
+            self.assertEqual(translate(first), "One.")
+            self.assertEqual(translate(Speech()), "Two.")
+            self.assertEqual(translate(first), "One.")
+            self.assertEqual(translate(Speech()), "Three.")
+            self.assertEqual(translator.call_count, 3)
+
+
 class Fixture:
     def __init__(self):
         self.calls = []
@@ -96,7 +127,7 @@ class Fixture:
         self.gate.set()
 
     async def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None,
-                      said="", draft="", live=False, pace=1.0, clean=None):
+                      said="", draft="", live=False, pace=1.0, clean=None, memo=None):
         self.calls.append((src, dst))
         self.contexts.append(context)
         self.synthesis.append(synthesize)
@@ -158,10 +189,10 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         """Let the interpreters finish whatever they have."""
         await asyncio.sleep(0.15)
 
-    async def pair(self):
-        me = await self.connect("me")
+    async def pair(self, me_device=None, guest_device=None):
+        me = await self.connect("me", device=me_device)
         self.assertEqual((await me.read())['invite'], self.c.room.link('guest'))
-        guest = await self.connect("guest")
+        guest = await self.connect("guest", device=guest_device)
         self.assertIsNone((await guest.read())['invite'])
         for p in (me,guest):
             self.assertEqual((await p.read())['type'], 'ready')
@@ -300,6 +331,37 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         })
         self.assertFalse(self.worker.calls)
 
+    async def test_output_block_persists_until_sound_recovers(self):
+        me, guest = await self.pair()
+        listener = self.c.room.peers["guest"]
+        async def report(*packets):
+            for packet in packets:
+                await guest.send(packet)
+            await guest.send(b"p1")
+            self.assertEqual(await guest.read(), b"p1")
+            return listener.output_state
+
+        self.assertEqual(await report(b"oblocked"), "blocked")
+        await me.talk()
+        self.assertEqual((await guest.read())["type"], "translation")
+        await guest.read()
+        self.assertEqual(listener.output_state, "blocked")
+        self.assertEqual(await report(b"oidle"), "idle")
+        self.assertEqual(await report(b"oblocked", b"orendered", b"oidle"), "rendered")
+
+    async def test_engine_errors_do_not_log_speech_or_break_the_next_turn(self):
+        me, guest = await self.pair()
+        with self.assertLogs("kin", level="ERROR") as logs, \
+                patch.object(self.worker, "process", side_effect=ValueError("private transcript")):
+            await me.talk()
+            self.assertEqual((await me.read())["type"], "working")
+            self.assertEqual(await me.read(), {"type": "error"})
+        self.assertIn("ValueError", logs.output[0])
+        self.assertNotIn("private transcript", "".join(logs.output))
+        await me.talk()
+        self.assertEqual((await guest.read())["type"], "translation")
+        self.assertEqual(await guest.read(), b"svoice-ml")
+
     async def test_no_recognition_until_both_present(self):
         me = await self.connect('me')
         await me.read()
@@ -325,6 +387,23 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         await me.send(b"c")
         self.assertEqual((await guest.read())["type"],"cameraOff")
 
+    async def test_an_intentional_hangup_cancels_work_for_the_old_listener(self):
+        me, guest = await self.pair(guest_device=b"b" * 16)
+        self.worker.gate.clear()
+        await me.talk()
+        self.assertEqual((await me.read())["type"], "working")
+        await guest.ws.close()
+        self.assertEqual((await me.read())["type"], "left")
+        again = await self.connect("guest", device=b"b" * 16)
+        self.assertFalse((await again.read())["resumed"])
+        self.assertEqual((await again.read())["type"], "ready")
+        self.assertTrue(self.worker.cancelled[-1]())
+        self.worker.gate.set()
+        await self.settle()
+        await me.send(b"c")
+        self.assertEqual((await again.read())["type"], "cameraOff")
+        self.assertFalse(self.c.room.history)
+
     async def test_invalid_or_previous_link(self):
         old = self.c.room.keys["guest"]
         await self.c.start("phones", "hi")
@@ -332,6 +411,15 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await bad.ws.receive(timeout=2)).type, WSMsgType.CLOSE)
         self.assertEqual(bad.ws.close_code,4003)
         self.assertFalse(self.c.room.peers)
+
+    async def test_handshake_timeout_is_retryable(self):
+        with patch("engine.call.web.WebSocketResponse.receive_bytes", side_effect=TimeoutError):
+            async with self.client.ws_connect(self.c.admin + "/stream/me", origin=self.c.admin) as ws:
+                await ws.receive_bytes(timeout=2)
+                self.assertEqual((await ws.receive(timeout=2)).type, WSMsgType.CLOSE)
+                self.assertEqual(ws.close_code, 4002)
+        self.assertFalse(self.c.room.peers)
+        await self.pair()
 
     async def test_control_and_socket_origins(self):
         r = await self.client.post(self.c.admin+"/control", json={"action":"stop"})
@@ -379,7 +467,7 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         me, guest = await self.pair()
         replies = {True: ["One.", "Two."], False: ["Three."]}
         seen = []
-        async def process(pcm, src, dst, synthesize, context, cancelled, said, draft, live, pace, clean):
+        async def process(pcm, src, dst, synthesize, context, cancelled, said, draft, live, pace, clean, memo):
             seen.append((live, said, draft))
             text = replies[live].pop(0) if replies[live] else ""
             return Translation("heard", text, b"voice" if text else b"", 0.1, True, "next")
@@ -470,7 +558,8 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         guest = await self.connect("guest", device=b"b" * 16)
         await guest.read()
         self.assertEqual((await me.read())["type"], "ready")
-        guest.ws._response.connection.transport.pause_reading()
+        frozen = guest.ws._response.connection.transport
+        frozen.pause_reading()
         for i in range(200):
             await me.send(b"v\xff\xd8" + bytes(60000))
             self.c.room.peers["me"].last_video = 0
@@ -480,9 +569,10 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         self.assertLess(asyncio.get_running_loop().time() - started, 1)
         # The same phone comes back while its old connection is half open.
         again = await self.connect("guest", device=b"b" * 16)
-        self.assertEqual((await again.read())["type"], "joined")
+        self.assertTrue((await again.read())["resumed"])
         self.assertEqual((await me.read())["type"], "left")
         self.assertEqual((await me.read())["type"], "ready")
+        frozen.abort()  # Release the paused client without a closing handshake.
 
     async def test_reply_waits_for_a_dropped_caller(self):
         me = await self.connect("me", device=b"a" * 16)
@@ -498,11 +588,77 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
         self.worker.gate.set()
         await self.settle()
         again = await self.connect("guest", device=b"b" * 16)
-        self.assertEqual([(await again.read())["type"] for _ in range(3)], ["joined", "ready", "translation"])
+        self.assertTrue((await again.read())["resumed"])
+        self.assertEqual([(await again.read())["type"] for _ in range(2)], ["ready", "translation"])
         from engine.codec import decode
         packet = await again.read()
         self.assertEqual(packet[:1], b"S")
         self.assertEqual(len(decode(packet[1:])), len(b"voice-ml"))
+
+    async def test_original_voice_reconnect_recovers_subtitles_without_live_audio(self):
+        me, guest = await self.pair(me_device=b"a" * 16)
+        await me.send(b"original")
+        for p in (me, guest):
+            self.assertTrue((await p.read())["original"])
+        self.worker.gate.clear()
+        await guest.talk()
+        self.assertEqual((await guest.read())["type"], "working")
+        await me.ws.close(code=4002)
+        self.assertEqual((await guest.read())["type"], "left")
+        self.worker.gate.set()
+        await self.settle()
+        again = await self.connect("me", device=b"a" * 16)
+        self.assertTrue((await again.read())["resumed"])
+        self.assertEqual((await again.read())["type"], "ready")
+        await again.send(b"p1")
+        self.assertEqual(await again.read(), {"type": "subtitle", "source": "ml", "language": "en",
+                                              "text": "target-en", "turn": 0})
+        self.assertEqual(await again.read(), b"p1")
+        self.assertFalse(self.c.room.peers["me"].original)
+
+    async def queue_reply_during_outage(self):
+        me, guest = await self.pair(b"a" * 16, b"b" * 16)
+        self.worker.gate.clear()
+        await me.talk()
+        self.assertEqual((await me.read())["type"], "working")
+        await guest.ws.close(code=4002)
+        self.assertEqual((await me.read())["type"], "left")
+        self.worker.gate.set()
+        await self.settle()
+        self.assertTrue(self.c.room.missed["guest"])
+        return me
+
+    async def test_different_page_does_not_inherit_private_replies(self):
+        me = await self.queue_reply_during_outage()
+        again = await self.connect("guest", device=b"c" * 16)
+        self.assertFalse((await again.read())["resumed"])
+        self.assertEqual((await again.read())["type"], "ready")
+        await me.send(b"c")
+        self.assertEqual((await again.read())["type"], "cameraOff")
+        self.assertFalse(self.c.room.history)
+
+    async def test_missed_replies_wait_for_both_devices_after_a_double_dropout(self):
+        me = await self.queue_reply_during_outage()
+        await me.ws.close(code=4002)
+        await self.settle()
+        again = await self.connect("guest", device=b"b" * 16)
+        self.assertFalse((await again.read())["resumed"])
+        await again.send(b"p1")
+        self.assertEqual(await again.read(), b"p1")
+        me = await self.connect("me", device=b"a" * 16)
+        self.assertFalse((await me.read())["resumed"])
+        self.assertEqual([(await me.read())["type"] for _ in range(2)], ["ready", "sent"])
+        self.assertEqual([(await again.read())["type"] for _ in range(2)], ["ready", "translation"])
+        self.assertEqual((await again.read())[:1], b"S")
+        self.assertFalse(self.c.room.missed["guest"])
+
+    async def test_expired_rejoin_discards_pending_speech_without_another_packet(self):
+        room = self.c.room
+        room.REJOIN = 0.3
+        await self.queue_reply_during_outage()
+        await asyncio.sleep(0.35)
+        self.assertFalse(room.missed["guest"])
+        self.assertFalse(room.history)
 
     async def test_unknown_language(self):
         with self.assertRaises(ValueError):

@@ -261,7 +261,8 @@ async def run(args):
             room.history.clear()
             # Nor any translation or speech remembered from the last repeat.
             engine_ = worker.engine
-            engine_.latest = {} if isinstance(engine_.latest, dict) else (None, "")
+            if hasattr(engine_, "latest"):  # Older checkouts cache across turns
+                engine_.latest = {} if isinstance(engine_.latest, dict) else (None, "")
             getattr(engine_, "voiced", {}).clear()
             if name == "both":
                 parts = [(*audio[BOTH[0]], 0), (*audio[BOTH[1]], 1.0)]

@@ -60,7 +60,7 @@ export class Channel {
     ws.onmessage = ({data}) => {
       if (ws !== this.ws) return;
       this.heard = performance.now();
-      this.incoming = this.incoming.then(() => this.receive(data,ws)).catch(() => this.fail());
+      this.incoming = this.incoming.then(() => this.receive(data,ws)).catch(() => this.fail(ws));
     };
   }
   dropped(code) {
@@ -68,32 +68,35 @@ export class Channel {
     // Another device may be a connection of ours that the Mac has yet to notice.
     this.occupied = code === 4001 ? this.occupied + 1 : 0;
     const lasting = [4000,4003].includes(code) || this.occupied > 4;
-    if (!this.device || lasting || !this.member && code !== 4001) return this.end(code);
+    // Initial transport errors can be transient too. The join screen sets
+    // its own shorter deadline, and invalid/expired invitations never retry.
+    if (!this.device || lasting) return this.end(code);
+    this.joined = false;
     this.lostAt ||= performance.now();
     if (performance.now() - this.lostAt > 120000) return this.end(1006);
     this.ws = null;
     this.challenge = null;
-    if (this.member) this.setLink('lost');
+    this.setLink('lost');
     const delay = code === 4001 ? 2000 : Math.min(4000, 250 * 2 ** this.failures++);
     clearTimeout(this.retry);
     this.retry = setTimeout(() => this.connect(), delay);
   }
   // Reopen now, for example when the phone wakes up or changes network.
   wake() {
-    if (this.closed || !this.member) return;
+    if (this.closed || !this.endpoint) return;
     if (!this.ws) this.connect();
     else if (performance.now() - this.heard > 3000) this.abandon();
   }
   abandon() {
     const ws = this.ws;
     this.ws = null;
-    ws?.close();
+    ws?.close(4002); // A retry, distinct from a deliberate hang-up.
     this.dropped(1006);
   }
   check() {
     if (this.closed || !this.ws) return;
     const silent = performance.now() - this.heard;
-    if (this.member && silent > 7000) return this.abandon();
+    if (silent > 7000) return this.abandon();
     if (!this.joined) return;
     if ((this.beat = !this.beat)) this.send('p', encoder.encode(String(Math.round(performance.now()) % 1e9)));
     this.setLink(silent > 3500 || this.rtt > 900 ? 'weak' : 'good');
@@ -141,7 +144,10 @@ export class Channel {
       }
       this.event(message);
       if (message.type === 'joined' && this.held) {
-        for (const frame of this.held.splice(0)) this.send('a',frame);
+        const recent = Date.now() - 6000;
+        for (const frame of this.held.splice(0)) {
+          if (message.resumed && frame.at >= recent) this.send('a',frame.data);
+        }
       }
     }
     if ((type === 's' || type === 'S') && this.caption) {
@@ -156,14 +162,15 @@ export class Channel {
   }
   send(type, data = new Uint8Array()) {
     if (this.closed) return;
+    if (type === 'm' && this.held) this.held.length = 0;
     if (type === 'a' && this.device && this.member && !this.joined) {
       // Keep up to six seconds of speech from the gap.
-      this.held.push(data);
+      this.held.push({data,at:Date.now()});
       if (this.held.length > 100) this.held.shift();
       return;
     }
     const ws = this.ws, challenge = this.challenge;
-    if (!challenge || !ws) return;
+    if (!challenge || !ws || (!this.joined && !type.startsWith('join'))) return;
     if (type === 'v' && ws.bufferedAmount > 16000) return;
     if (ws.bufferedAmount > 250000) return this.fail();
     if (type === 'a' && this.device) {
@@ -177,10 +184,10 @@ export class Channel {
         name:'AES-GCM', iv, additionalData:join(encoder.encode('in'), challenge)
       }, this.key, join(encoder.encode(type), data));
       if (!this.closed && ws === this.ws && ws.readyState === WebSocket.OPEN) ws.send(join(iv, payload));
-    }).catch(() => this.fail());
+    }).catch(() => this.fail(ws));
   }
-  fail() {
-    if (this.closed) return;
+  fail(ws = this.ws) {
+    if (this.closed || this.ws !== ws) return;
     if (this.device && this.member) this.abandon();
     else this.end(1006);
   }
@@ -191,6 +198,7 @@ export class Channel {
   }
   close() {
     this.closed = true;
+    if (this.held) this.held.length = 0;
     clearInterval(this.pulse);
     clearTimeout(this.retry);
     this.ws?.close();

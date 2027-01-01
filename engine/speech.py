@@ -82,7 +82,6 @@ class Interpreter:
                        for lang, name in VOICES.items()}
         self.meaning = None
         self.sure = 1.0              # How much the last line sounded like English
-        self.latest = None, ""
         # MLX keeps freed buffers for reuse without a limit. Phrases of every
         # length would let that grow to the size of the models themselves.
         import mlx.core as mx
@@ -240,7 +239,7 @@ class Interpreter:
         return result.text.strip()
 
     def process(self, pcm, src, dst, synthesize=True, context=None, cancelled=None,
-                said="", draft="", live=False, pace=1.0, clean=None):
+                said="", draft="", live=False, pace=1.0, clean=None, memo=None):
         """Interpret one turn, or with `live` the part of it heard so far.
 
         `clean` takes Kin's own voice out of what was heard.
@@ -261,15 +260,18 @@ class Interpreter:
         if stopped() or not heard or (live and len(heard.split()) < 3):
             return result(heard)
         # The words are often complete before the pause that ends them. The
-        # answer from a moment ago still holds if nothing has changed.
+        # answer from a moment ago still holds if nothing has changed. Keep
+        # this memo on the turn, never on the model shared by every call.
         question = heard, src, dst, said, context
-        if self.latest[0] == question:
-            text = self.latest[1]
+        if memo is not None and question in memo:
+            text = memo[question]
         else:
             text = self.translate(heard, src, dst, context, cancelled, said, draft).replace("...", "…")
             if stopped():
                 return result(heard)
-            self.latest = question, text
+            if memo is not None:
+                memo.clear()
+                memo[question] = text
         # With next to nothing to go on the model can recite the conversation.
         if len(text) > 3 * len(heard) + 40:
             text = ""

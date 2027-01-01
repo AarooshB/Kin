@@ -3,7 +3,7 @@
   "type": "module",
   "name": "kin-call",
   "scripts": {
-    "test:audio": "node --test tests/audio.mjs",
+    "test:audio": "node --test tests/audio.mjs tests/channel.mjs",
     "test:browser": ".venv/bin/python -m tests.samples && .venv/bin/python -m tests.run_browser"
   },
   "devDependencies": { "playwright": "1.66.0" }

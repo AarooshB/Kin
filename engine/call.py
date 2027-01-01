@@ -52,6 +52,10 @@ class Phrases:
         self.quiet = self.run = self.longest = 0
         for speech in self.flags:
             self.count(speech)
+        # Splitting a long turn can leave us partway through another pause.
+        # Restore its guess now, since the HINT frame has already passed.
+        if self.quiet >= self.HINT and self.spoken:
+            self.guess = b"".join(self.active[:len(self.active) - self.quiet + self.HINT])
 
     def count(self, speech):
         self.run = self.run + 1 if speech else 0
@@ -130,11 +134,20 @@ class Speech:
     heard: str = ""
     said: list = field(default_factory=list)
     draft: str = ""
+    memo: dict = field(default_factory=dict)   # Last translation of this turn
     reached: int = 0            # Frames covered by the last live attempt
     announced: bool = False
     pause: bytes = None         # The audio up to this pause, once interpreted
     result: object = None
     passed: bool = False        # `result` has been passed on
+
+
+@dataclass
+class Dropout:
+    device: bytes
+    timer: asyncio.TimerHandle
+    listener_stayed: bool
+    original: bool
 
 
 class Peer:
@@ -244,6 +257,7 @@ class Room:
         self.keys = {role: AESGCM.generate_key(bit_length=256) for role in ("me", "guest")}
         self.peers = {}
         self.history = deque(maxlen=8)
+        self.history_timer = None
         self.dropped = {}
         self.missed = {"me": deque(maxlen=12), "guest": deque(maxlen=12)}
         self.closed = False
@@ -255,13 +269,28 @@ class Room:
         if origin:
             return f"{origin}/call#{role}.{self.language}.{token(self.keys[role])}"
 
-    async def close(self):
+    def reset_conversation(self):
+        """Forget both directions when a caller leaves or changes devices."""
+        for drop in self.dropped.values():
+            drop.timer.cancel()
+        self.dropped.clear()
+        if self.history_timer:
+            self.history_timer.cancel()
+            self.history_timer = None
         self.history.clear()
-        self.closed = True
         for missed in self.missed.values():
             missed.clear()
-        for peer in list(self.peers.values()):
+        self.guard = Guard()
+        for peer in self.peers.values():
             peer.drop_speech()
+            peer.speech_seen = False
+            peer.playing = 0
+            if peer.output_state != "blocked":
+                peer.output_state = "idle"
+
+    async def close(self):
+        self.closed = True
+        self.reset_conversation()
         await asyncio.gather(*(peer.ws.close(code=4000, message=b"Room closed")
                                for peer in list(self.peers.values())))
 
@@ -270,13 +299,28 @@ class Room:
         while self.history and self.history[0].expires <= now:
             self.history.popleft()
 
+    def schedule_expiry(self):
+        """Keep one timer for the oldest turn, including while the call is quiet."""
+        self.expire_turns()
+        self.history_timer = None
+        if self.history:
+            self.history_timer = asyncio.get_running_loop().call_later(
+                self.history[0].expires - time.monotonic() + 0.01, self.schedule_expiry)
+
     def rejoining(self, role):
         """The caller lost their connection moments ago and may be back."""
-        return time.monotonic() - self.dropped.get(role, -self.REJOIN) < self.REJOIN
+        drop = self.dropped.get(role)
+        return drop is not None and drop.timer.when() > asyncio.get_running_loop().time()
 
     def heard_by(self, role):
         """Someone is there to hear a translation, or may be back in a moment."""
         return role in self.peers or self.rejoining(role)
+
+    def subtitles_only(self, role):
+        # Keep pending captions during a gap. The live microphone stream
+        # still requires a fresh request on the new connection.
+        listener = self.peers.get(role) or self.dropped.get(role)
+        return bool(listener and listener.original)
 
     def languages(self, role):
         return ("en", self.language) if role == "me" else (self.language, "en")
@@ -290,12 +334,13 @@ class Room:
                 busy = await self.advance(role, peer)
             except ConnectionError:
                 busy = False
-            except Exception:
-                log.exception("Speech error")
+            except Exception as exc:
+                # Model exceptions may include the line being translated.
+                log.error("Speech error (%s)", type(exc).__name__)
                 if peer.generation == generation:
                     peer.waiting.clear()
                     peer.turn = Speech(peer.turn.number + 1)
-                await peer.event("error")
+                    await peer.event("error")
                 busy = False
             if not busy:
                 await peer.work.wait()
@@ -363,10 +408,10 @@ class Room:
         behind = other.playing - time.monotonic() if other else 0
         began = peer.began() if live else time.monotonic() - len(audio) / 32000 - 0.3
         result = await self.worker.process(
-            audio, *self.languages(role), not (other and other.original), tuple(self.history),
+            audio, *self.languages(role), not self.subtitles_only(listener), tuple(self.history),
             lambda: self.closed or peer.generation != generation or outdated(),
             clean=lambda heard, sure: self.guard.own_words(role, heard, began, sure),
-            said=" ".join(turn.said), draft=turn.draft, live=live,
+            said=" ".join(turn.said), draft=turn.draft, live=live, memo=turn.memo,
             pace=1.0 if behind < 1 else 0.88 if behind < 3 else 0.78)
         if peer.generation != generation:
             return
@@ -381,7 +426,7 @@ class Room:
         listener = "guest" if role == "me" else "me"
         src, dst = self.languages(role)
         other = self.peers.get(listener)
-        original = bool(other and other.original)
+        original = self.subtitles_only(listener)
         if self.closed or not result.translated or (not original and not result.audio):
             return
         turn.said.append(result.translated)
@@ -401,7 +446,8 @@ class Room:
             said = " ".join(turn.said)
             english, guest = (turn.heard, said) if src == "en" else (said, turn.heard)
             self.history.append(Turn(src, english, guest, time.monotonic() + self.MEMORY))
-            asyncio.get_running_loop().call_later(self.MEMORY + 0.01, self.expire_turns)
+            if not self.history_timer:
+                self.schedule_expiry()
 
     async def play(self, role, other, src, dst, original, text, audio, turn):
         # The speaker gets only delivery status. Keep the words and voice
@@ -409,37 +455,41 @@ class Room:
         if original:
             await other.event("subtitle", source=src, language=dst, text=text, turn=turn)
         else:
-            other.output_state = "sent"
+            # The phone can receive packets while its audio is suspended.
+            if other.output_state != "blocked":
+                other.output_state = "sent"
             start = max(other.playing, time.monotonic())
             other.playing = start + len(audio) / 44100
             self.guard.played(role, start, audio, text)
             await other.event("translation", source=src, language=dst, text=text, turn=turn)
             await other.sound(b"s", audio)
 
-    async def connected(self, role, peer):
+    async def connected(self, role, peer, resumed=False):
         other_role = "guest" if role == "me" else "me"
         src, _ = self.languages(role)
         # Malayalam and Hindi sentences tend to have longer pauses inside them.
         peer.vad = Phrases(28 if role == "me" else 35)
         peer.interpreter = asyncio.create_task(self.interpret(role, peer))
         invite = self.link("guest") if role == "me" else None
-        await peer.event("joined", language=src, invite=invite)
+        await peer.event("joined", language=src, invite=invite, resumed=resumed)
         other = self.peers.get(other_role)
         if other:
             await peer.event("ready", muted=other.muted)
             await other.event("ready", muted=peer.muted)
             if other.original:
                 await peer.event("listening", original=True)
-        while self.missed[role]:
-            expires, *reply = self.missed[role].popleft()
-            if expires > time.monotonic():
-                await self.play(role, peer, *reply)
-                if other:
-                    await other.event("sent")
+            # Both phones can lose their network. Browsers ignore sound until
+            # the ready event, so flush both directions only once both return.
+            for who, listener, speaker in ((role, peer, other), (other_role, other, peer)):
+                while self.missed[who]:
+                    expires, *reply = self.missed[who].popleft()
+                    if expires > time.monotonic():
+                        await self.play(who, listener, *reply)
+                        await speaker.event("sent")
         while True:
             # Browsers ping every 2 seconds. Silence means the network has gone.
             msg = await peer.ws.receive(timeout=12 if peer.device else None)
-            if msg.type != WSMsgType.BINARY:
+            if msg.type != WSMsgType.BINARY or self.closed or self.peers.get(role) is not peer:
                 break
             peer.seen = time.monotonic()
             packet = peer.unpack(msg.data)
@@ -456,7 +506,8 @@ class Room:
                 original = packet == b"original"
                 if original != peer.original:
                     peer.original = original
-                    peer.output_state = "idle"
+                    if peer.output_state != "blocked":
+                        peer.output_state = "idle"
                     if other:
                         await other.event("listening", original=original)
                 await peer.event("listening", original=original)
@@ -470,6 +521,10 @@ class Room:
                 continue
             if packet in (b"orendered", b"oblocked"):
                 peer.output_state = packet[1:].decode("ascii")
+                continue
+            if packet == b"oidle":
+                if peer.output_state == "blocked":
+                    peer.output_state = "idle"
                 continue
             if packet == b"m" or packet == b"u":
                 peer.muted = packet == b"m"
@@ -516,12 +571,18 @@ class Room:
         peer.drop_speech()
         self.guard.forget(role)
         self.last_active = time.monotonic()
-        # A normal goodbye closes the socket. Otherwise hold their replies briefly.
-        if peer.ws.close_code in (1000, 1001, 1005):
-            self.dropped.pop(role, None)
+        if self.closed:
+            return
+        # Only the same reconnecting page can pick up interrupted replies.
+        if peer.device and peer.ws.close_code not in (1000, 1001, 1005):
+            for drop in self.dropped.values():
+                drop.listener_stayed = False
+            timer = asyncio.get_running_loop().call_later(self.REJOIN, self.reset_conversation)
+            self.dropped[role] = Dropout(peer.device, timer, bool(self.peers), peer.original)
         else:
-            self.dropped[role] = time.monotonic()
-        for other in list(self.peers.values()):
+            self.reset_conversation()
+        for other in self.peers.values():
+            other.video = None
             await other.event("left")
 
     async def socket(self, request, origin=None):
@@ -549,10 +610,23 @@ class Room:
                     return ws
                 await self.leave(role, old)
                 old.abandon()
+            resumed = False
+            if drop := self.dropped.get(role):
+                if drop.device == peer.device and self.rejoining(role):
+                    # Release held microphone frames only if the same listener
+                    # stayed connected for the entire outage.
+                    resumed = drop.listener_stayed
+                    drop.timer.cancel()
+                    del self.dropped[role]
+                else:
+                    self.reset_conversation()
             self.peers[role] = peer
             joined = True
-            await self.connected(role, peer)
-        except (InvalidTag, ValueError, TypeError, TimeoutError, ConnectionError):
+            await self.connected(role, peer, resumed)
+        except (TimeoutError, ConnectionError):
+            # A stalled handshake can be retried with the same link.
+            await ws.close(code=4002, message=b"Connection lost")
+        except (InvalidTag, ValueError, TypeError):
             await ws.close(code=4002 if joined else 4003, message=b"Connection lost" if joined else b"Link expired")
         finally:
             await self.leave(role, peer)
