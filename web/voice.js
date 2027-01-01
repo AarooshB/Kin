@@ -60,6 +60,9 @@ export class PhoneVoice {
     }
     if (generation !== this.generation || this.closed) return false;
     this.blocked = !this.running;
+    // A phone interruption can cancel the timer for a reply that was waiting
+    // for the listener to finish speaking. It has no active source to restart.
+    if (!this.blocked && !this.active) this.next();
     this.update();
     return !this.blocked;
   }
