@@ -203,6 +203,8 @@ This route was tested with simulated audio devices. A real WhatsApp account, Bla
 
 ## Performance
 
+[Audio call measurements](benchmarks/call-path.md) cover invitation startup, microphone signal quality, dashboard polling and a matched translation comparison.
+
 Measured on an M5 Pro at real speed, using 21 test conversations made of synthetic voices and public recordings, three runs each. Network time is not included.
 
 | Typical (median) time | Seconds |
