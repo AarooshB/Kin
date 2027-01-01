@@ -112,6 +112,19 @@ export class PhoneVoice {
       this.waiting = setTimeout(() => this.next(), 80);
     else this.start(this.queue.shift());
   }
+  // Brief local connection cue. Use the same volume and echo reference as
+  // speech, without making this a reply, a replay target or a delivery receipt.
+  signal() {
+    if (!this.running || this.blocked || this.closed) return false;
+    if (!this.active && !this.queue.length && !this.talking()) {
+      const cue = Int16Array.from({length:2646}, (_,i) => {
+        const t = i / 22050;
+        return 1900 * Math.sin(Math.PI * i / 2646) ** 2 * Math.sin(2 * Math.PI * (420 + 1200*t) * t);
+      });
+      this.bus.play(cue,null,this.volume);
+    }
+    return true;
+  }
   live(samples) {
     // Live audio shares the same volume, echo reference and unlocked player.
     // Never queue stale mic audio while the browser has suspended playback.

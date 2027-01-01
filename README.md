@@ -1,8 +1,8 @@
 # Kin · Live translated calls
 
-A video call in the browser where one person speaks English and the other speaks Malayalam or Hindi. Each hears the other in their own language, a moment behind, while the other person is still talking.
+A voice call in the browser with optional video. One person speaks English and the other speaks Malayalam or Hindi. Each hears the other in their own language, a moment behind, while the other person is still talking.
 
-- **Nothing to install for callers.** They open a link in Safari or Chrome, on a phone or a laptop.
+- **Open the invitation and talk.** The guest joins in Safari or Chrome as soon as microphone access is allowed. The camera stays off until they choose it.
 - **Translation runs on your Mac.** There is no paid API, and no cloud service hears the call.
 - **Starts before the sentence ends.** Finished thoughts are spoken while the person carries on.
 
@@ -110,9 +110,9 @@ Setup downloads the models, checks them against known hashes, builds **Kin.app**
 
 1. **Open Kin.app.** Give the languages a moment to load. If it is already running, choose **Kin → Open Kin** in the menu bar.
 2. **Choose Malayalam or Hindi and click Create call links.** You can join on this Mac straight away. The QR code and invitation appear once the public page is reachable.
-3. **Join as the English speaker.** Click **Join on this Mac** or scan the QR code with your phone. Check that the call screen says **You · English**.
+3. **Join as the English speaker.** Click **Join on this Mac** or scan the QR code with your phone. Select **Join voice call** or **Join video call** and check that the screen says **You · English**.
 4. **Send the other person their invitation.** Tap **Share invite link**, or on the Mac click **Copy Malayalam invitation** (or Hindi). Do not send them your English link, because each link sets the speaker's language.
-5. **They open it, tap the large button and allow the microphone and camera.** The page is in their language. If WhatsApp's built-in browser blocks the microphone, the page explains how to open Safari or Chrome.
+5. **They open the invitation and allow the microphone.** The page joins automatically in their language. A short sound marks the connection when playback is available. If the speaker button appears, tap it once. Avoid opening their link yourself because that takes their seat. If WhatsApp's built-in browser blocks the microphone, the page explains how to open Safari or Chrome.
 6. **Talk normally.** Short sentences with small pauses are translated soonest. Headphones give the best result.
 7. **Finish.** Hang up, then click **End session and disable links** on the Mac.
 
@@ -122,16 +122,17 @@ Keep the Mac awake, online and plugged in, with its lid open. WhatsApp only carr
 <summary><b>Instructions you can send with the link (മലയാളം, हिंदी)</b></summary>
 
 **മലയാളം**  
-ലിങ്ക് തുറന്ന് **വീഡിയോ കോൾ തുടങ്ങാം** എന്ന ബട്ടൺ അമർത്തൂ. മൈക്കും ക്യാമറയും ഉപയോഗിക്കാൻ അനുമതി നൽകൂ. മലയാളത്തിൽ സംസാരിച്ചാൽ മതി. മറുപടിയും മലയാളത്തിൽ കേൾക്കാം.
+ലിങ്ക് തുറക്കൂ. മൈക്ക് ഉപയോഗിക്കാൻ അനുമതി നൽകൂ. മലയാളത്തിൽ സംസാരിച്ചാൽ മതി. മറുപടിയും മലയാളത്തിൽ കേൾക്കാം.
 
 **हिंदी**  
-लिंक खोलकर **वीडियो कॉल से जुड़ें** दबाएँ। माइक्रोफ़ोन और कैमरा इस्तेमाल करने की अनुमति दें। हिंदी में बोलें। जवाब भी हिंदी में सुनाई देगा।
+लिंक खोलें। माइक्रोफ़ोन इस्तेमाल करने की अनुमति दें। हिंदी में बोलें। जवाब भी हिंदी में सुनाई देगा।
 
 </details>
 
 <details>
 <summary><b>Captions, original voice and other call controls</b></summary>
 
+- The guest has three large controls for the microphone, sound and ending the call. Tap **ശബ്ദം** or **आवाज़** for volume, replay, camera and captions. Ending a call needs a second tap to confirm.
 - **Captions** are off at the start of every call. Tap **Captions** to show the last line or two that you heard, and again to hide them.
 - **Original voice**, under **Sound**, lets the English speaker hear the other person's real voice with English captions in place of the English voice. The other person sees a notice while it is on.
 - **Skip** stops the translation that is playing. You can reply without pressing it.
@@ -142,8 +143,8 @@ Keep the Mac awake, online and plugged in, with its lid open. WhatsApp only carr
 <details>
 <summary><b>If someone cannot be heard</b></summary>
 
-- On the join screen, click **Test microphone** or **മൈക്ക് പരിശോധിക്കൂ** and say a few words. This local test stops on sustained sound or after eight seconds. No test audio is saved or sent.
-- Once both people join, Kin checks the two microphones automatically. Say a few words on each device. Each caller has a level meter under **Sound**, and a warning appears over the picture if nothing is heard. The Mac setup screen shows the results next to each name.
+- Before joining in English, click **Test microphone** and say a few words. On the guest screen after hanging up, open **ഈ കോളിനെക്കുറിച്ച്** or **इस कॉल के बारे में** for the local mic and speaker tests. This local test stops on sustained sound or after eight seconds. No test audio is saved or sent.
+- Once both people join, Kin checks the two microphones automatically. Say a few words on each device. Each caller has a level meter under **Sound**. The Mac setup screen shows input, playback and weak connection warnings next to each name. The English caller can also see the network round trip to the Mac under **Sound**.
 - **Mic picked up sound** means the browser detected sustained input. **Speech received** means that the Mac detected a spoken phrase. **Voice reached output** means the translated samples reached an active browser player. Only the listener can confirm that their speaker played the sound at a comfortable volume.
 - If a mic is unavailable, use the restart control and allow microphone access. If you see **No sound detected yet**, try speaking close to that device and check which microphone the browser is using.
 
@@ -152,7 +153,7 @@ Keep the Mac awake, online and plugged in, with its lid open. WhatsApp only carr
 <details>
 <summary><b>If there is no sound on an iPhone</b></summary>
 
-- Open the separate Malayalam invitation in Safari. Tap **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** on the join screen to hear a short sample. A speaker test is optional.
+- Open the separate Malayalam invitation in Safari. Allow the microphone. If Safari pauses playback, tap the large speaker button.
 - During a call, tap **ശബ്ദം** (**Sound**). **വീണ്ടും കേൾക്കൂ** replays the last Malayalam reply, and the slider changes the voice volume on that device. You can also use the iPhone’s volume buttons while the voice is playing. Check the audio output if a Bluetooth device is connected. If sound is interrupted, tap **ശബ്ദത്തിനായി ഇവിടെ തൊടൂ**.
 - Joining starts one continuous audio stream for translated speech. Before the first reply arrives, tap **ശബ്ദം** and then **മലയാളം ശബ്ദം കേട്ടുനോക്കൂ** inside the call to test the same stream with the microphone active. The last turn stays in memory for replay until another starts or you leave.
 
@@ -189,7 +190,7 @@ This route was tested with simulated audio devices. A real WhatsApp account, Bla
 - **Long sentences take longer.** Without a pause, the first words can take six seconds or more.
 - **Other voices nearby are translated too.** A television or another conversation can end up in the call.
 - **Two devices in one room work, but headphones are better.** Kin removes its own voice when one device hears the other. Talking over a translation in the same room can lose a sentence.
-- **Weak connections are handled.** Speech has priority over video, and the picture gets smaller and slower when needed. The page reconnects on its own for up to two minutes and catches up on the last few seconds.
+- **Weak connections are handled.** Speech has priority over video, and the picture gets smaller and slower when needed. The page retries for up to two minutes. On a brief interruption, translated replies wait up to 30 seconds for the same browser page. Up to six seconds of microphone audio can catch up if the listener stayed connected. Muting or hanging up clears that buffer.
 - **The public link is temporary.** [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) are a development service with no uptime guarantee.
 
 ## Privacy and security
@@ -228,10 +229,10 @@ Run these from the project folder after setup. Quit Kin first, because the tests
 ```sh
 .venv/bin/python -m unittest discover -v      # Engine, room and echo tests
 npm ci
-npm run test:audio                            # Echo removal in the browser
+npm run test:audio                            # Capture, playback, echo and reconnect buffers
 npx playwright install chromium webkit
 npm run test:browser                          # Full calls in Chromium and WebKit
-.venv/bin/python -m tests.run_reconnect       # Dropped connections
+.venv/bin/python -m tests.run_reconnect       # Permissions, device loss, stalled and dropped connections
 ```
 
 The browser tests use synthetic microphones and video. They have not been run against a real WhatsApp call.

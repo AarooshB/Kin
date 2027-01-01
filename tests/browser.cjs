@@ -47,7 +47,9 @@ const launch = async () => {
       let count=0;
       setInterval(()=>{ctx.fillStyle = '#4080af';ctx.fillRect(0,0,320,320);ctx.fillStyle = 'white';ctx.font='32px sans-serif';ctx.fillText('Test '+count++,30,160)},100);
       MediaDevices.prototype.getUserMedia = async options => {
-        await audio.resume();
+        // Our WebKit fake, unlike a browser-provided microphone, can need
+        // a user gesture before its independent audio context will run.
+        await Promise.race([audio.resume(),new Promise(done=>setTimeout(done,200))]);
         const stream = new MediaStream();
         if (options.audio) {
           if (window.deny) throw new DOMException('Denied','NotAllowedError');
@@ -94,6 +96,19 @@ const launch = async () => {
         window.output = this;
         const speaker = audio.createMediaStreamSource(target.stream);
         const player = document.getElementById('output');
+        // WebKit can run Kin's output before it unlocks the independent
+        // synthetic microphone. Check the actual player graph for the cue.
+        if (location.hash.startsWith('#guest.')) {
+          const values = new Float32Array(this.fftSize);
+          const check = setInterval(()=>{
+            if (this.context.state === 'closed') return clearInterval(check);
+            this.getFloatTimeDomainData(values);
+            if (!player.paused && values.some(x=>Math.abs(x)>0.01)) {
+              window.cue = performance.now();
+              clearInterval(check);
+            }
+          },20);
+        }
         const echo = audio.createDelay();
         echo.delayTime.value = 0.04;
         const leak = window.leak = audio.createGain();
@@ -138,7 +153,26 @@ const launch = async () => {
       document.addEventListener('click',()=>audio.resume(),true);
     },who === 'ml' && !laptop);
     await p.goto(link);
-    if (!online) await p.screenshot({path:folder+'/'+who+'.png'});
+    if (who !== 'me') {
+      await p.waitForSelector('#stage');
+      assert.equal(await p.isVisible('#lobby'),false);
+      assert.equal(await p.evaluate(()=>window.captures),1);
+      assert.equal(await p.evaluate(()=>window.camEvents.includes('getVideo')),false);
+      assert.equal(await p.getAttribute('#cc','aria-pressed'),'false');
+      assert.equal(await p.locator('.stageBottom .controls button:visible').count(),3);
+      await p.waitForFunction(()=>!document.querySelector('#restore').hidden ||
+        (window.output.context.state==='running' && !document.querySelector('#output').paused));
+      if (await p.isVisible('#restore')) await p.click('#restore');
+      await p.waitForSelector('#restore',{state:'hidden'});
+      // Let the connection cue reach the speaker. It must not count as a
+      // translation, make an echo reply, or populate the replay control.
+      await p.waitForFunction(()=>performance.now()-window.cue>950);
+      assert.ok(await p.evaluate(()=>window.received<=1));
+      assert.deepEqual(await p.evaluate(()=>window.playedCaptions),[]);
+      await p.evaluate(()=>{window.received=0; window.rendered=[]; window.replyEnergy={};});
+      return p;
+    }
+    if (!online) await p.screenshot({caret:'initial',path:folder+'/'+who+'.png'});
     if (!online) {
       if (laptop) {
         await p.evaluate(()=>{window.deny=true;});
@@ -152,7 +186,7 @@ const launch = async () => {
       }
       await p.click('#testMic');
       await p.waitForFunction(()=>window.micTrack?.readyState === 'live');
-      const sample = fs.readFileSync(folder+'/'+(who === 'me'?'en':who)+'.pcm');
+      const sample = fs.readFileSync(folder+'/en.pcm');
       await p.evaluate(raw => window.say(raw),Array.from(new Int16Array(sample.buffer,sample.byteOffset,sample.byteLength/2)));
       await p.waitForSelector('#micResult.passed');
       await p.evaluate(()=>window.utteranceDone);
@@ -160,10 +194,8 @@ const launch = async () => {
       await p.evaluate(()=>{window.captures=0;});
       console.log('Mic test picked up input and closed the mic',who);
     }
-    if (who !== 'ml' || !online) {
-      await p.click('#testVoice');
-      await p.waitForFunction(()=>window.testAudible);
-    }
+    await p.click('#testVoice');
+    await p.waitForFunction(()=>window.testAudible);
     await p.click('#join');
     await p.waitForSelector('#stage');
     assert.equal(await p.getAttribute('#cc','aria-pressed'),'false','captions must start off');
@@ -178,7 +210,7 @@ const launch = async () => {
     assert.equal(await admin.isVisible('#stop'), false);
     await admin.waitForSelector('#form');
     await admin.locator('[value=ml]').check();
-    await admin.screenshot({path:folder+'/desktop.png'});
+    await admin.screenshot({caret:'initial',path:folder+'/desktop.png'});
     for(const lang of (online ? ['ml'] : ['ml','hi'])){
       const otherTab = await android.newPage();
       await otherTab.goto(url);
@@ -195,7 +227,7 @@ const launch = async () => {
       await admin.waitForSelector('#qr',{timeout:online ? 1840000 : 18000});
       const links = await admin.evaluate(async()=>await (await fetch('/control',{method:'POST',headers:{'X-Call':'local','Content-Type':'application/json'},body:'{"action":"state","links":true}'})).json());
       assert.equal(links.language, lang);
-      if (!online) await admin.screenshot({path:folder+'/scan.png'});
+      if (!online) await admin.screenshot({caret:'initial',path:folder+'/scan.png'});
       assert.equal(await admin.getAttribute('#own','href'),links.own);
       assert.equal(new URL(links.own).origin,new URL(url).origin);
       await admin.evaluate(()=>{
@@ -223,14 +255,17 @@ const launch = async () => {
       const them = await joinDevice(ios,links.guest,lang);
       assert.equal(await them.evaluate(()=>document.documentElement.lang),lang);
       await me.waitForFunction(()=>document.querySelector('#status').textContent==='Connected');
-      for(const p of [me,them]) await p.waitForFunction(()=>document.getElementById('remote').naturalWidth>0);
+      await them.waitForFunction(()=>document.getElementById('remote').naturalWidth>0);
+      assert.equal(await me.isVisible('#remote'),false,'guest video started without being chosen');
+      await inSound(them, () => them.tap('#cam'));
+      await me.waitForFunction(()=>document.getElementById('remote').naturalWidth>0);
       console.log('Both video streams connected',lang);
       await them.tap('#mic');
       await me.waitForFunction(()=>document.querySelector('#status').textContent==='Other mic off');
       await them.tap('#mic');
-      await them.tap('#cam');
+      await inSound(them, () => them.tap('#cam'));
       await me.waitForSelector('#remote',{state:'hidden'});
-      await them.tap('#cam');
+      await inSound(them, () => them.tap('#cam'));
       await me.waitForSelector('#remote').catch(async e=>{
         console.log(await them.evaluate(()=>{const v=document.querySelector('#self');return [window.camEvents, document.body.innerText,v.readyState,v.hidden,v.srcObject?.active,v.paused,v.videoWidth]}));
         throw e;
@@ -248,11 +283,12 @@ const launch = async () => {
       await speak(me,'en');
       await received(them,1);
       assert.equal(await them.isVisible('#captions'),false,'a caption appeared without being asked for');
-      if (!online) await them.screenshot({path:folder+'/'+lang+'-plain.png'});
+      if (!online) await them.screenshot({caret:'initial',path:folder+'/'+lang+'-plain.png'});
       await waitUntilQuiet(them);
       await them.waitForTimeout(900);
       await Promise.all([me,them].map(p=>p.evaluate(()=>{window.received=0; window.rendered=[]; window.replyEnergy={};})));
-      for (const p of [me,them]) await p.click('#cc');
+      await me.click('#cc');
+      await inSound(them, () => them.click('#cc'));
       console.log('Testing English on Chromium to',lang,'on WebKit');
       await speak(me,'en');
       await received(them,1);
@@ -328,7 +364,7 @@ const launch = async () => {
       console.log(lang, 'Both callers spoke over live playback', incoming,'/',outgoing);
       assert.match(incoming,lang === 'ml' ? /tomorrow/i : englishReply);
       assert.match(outgoing,lang === 'ml' ? /രാവിലെ|ഭക്ഷണം/ : guestReply);
-      if (!online) await them.screenshot({path:folder+'/'+lang+'-active.png'});
+      if (!online) await them.screenshot({caret:'initial',path:folder+'/'+lang+'-active.png'});
       await waitUntilQuiet(them);
       await waitUntilQuiet(me);
       await them.waitForTimeout(900);
@@ -374,7 +410,7 @@ const launch = async () => {
         console.log('Captions so far',await me.evaluate(()=>window.playedCaptions),await them.innerText('#hint'));
         throw e;
       });
-      if (!online) await me.screenshot({path:folder+'/'+lang+'-subtitles.png'});
+      if (!online) await me.screenshot({caret:'initial',path:folder+'/'+lang+'-subtitles.png'});
       await me.waitForTimeout(1200);
       assert.equal(await count(me),5,'unexpected additional speech after the original voice');
       const live = await me.evaluate(()=>({rate:window.sampleRate,samples:window.originalSamples}));
@@ -414,6 +450,15 @@ const launch = async () => {
       await hangUp(me);
       await them.waitForSelector('#waiting');
       await hangUp(them);
+      assert.equal(await them.evaluate(()=>window.micTrack.readyState),'ended');
+      await them.click('#aboutTitle');
+      await them.click('#testVoice');
+      await them.waitForFunction(()=>window.testAudible);
+      await them.click('#testMic');
+      await them.waitForFunction(()=>window.micTrack.readyState==='live');
+      await speak(them,lang);
+      await them.waitForSelector('#micResult.passed');
+      assert.equal(await them.evaluate(()=>window.micTrack.readyState),'ended');
       await admin.click('#stop');
       await admin.waitForSelector('#form');
       await me.close();await them.close();
