@@ -9,17 +9,20 @@ function languages(lang) {
   $('theirLanguage').textContent = language;
   $('guestState').textContent = language;
   $('copy').textContent = 'Copy ' + language + ' invitation';
-  localStorage.setItem('language', lang);
+  try { localStorage.setItem('language', lang); } catch {}
 }
 function soundStatus(check, present) {
   if (!present) return 'Waiting to join';
   if (!check) return 'Connected';
   const mic = {checking:'Say a few words',quiet:'No sound detected yet',missing:'Check mic access',
     muted:'Mic off',detected:check.speech ? 'Speech received' : 'Mic picked up sound'};
-  const speaker = {blocked:'Tap to resume sound on this device',sent:'Translation sent',rendered:'Voice reached output'};
+  const speaker = {blocked:'Tap the speaker on that screen to resume sound',sent:'Translation sent',rendered:'Voice reached output'};
   return [mic[check.input],speaker[check.output]].filter(Boolean).join(' · ');
 }
 function present(data) {
+  // Polls for a known, published session only carry changing status.
+  if (data.session && data.session === state?.session && data.published && !data.own)
+    data = {...state, ...data};
   if (data.pending) {
     const seconds = data.waitingSeconds || 0;
     $('linkStatus').textContent = data.alternate ? 'Checking your link…' :
@@ -29,18 +32,24 @@ function present(data) {
   if (data.mode === 'phones') for (const who of ['me','guest']) {
       const connected = data.peers.includes(who);
       $(who + 'State').classList.toggle('connected', connected);
-      $(who + 'Check').textContent = soundStatus(data.sound?.[who],connected);
+      const check = $(who + 'Check');
+      const message = (data.weak?.includes(who) ? 'Weak connection · ' : '') +
+        soundStatus(data.sound?.[who],connected);
+      if (check.textContent !== message) check.textContent = message;
       if (who === 'me') $('own').hidden = connected;
     }
   if (state && data.mode === state.mode && data.own === state.own &&
       data.guest === state.guest &&
       data.pending === state.pending && data.published === state.published && data.error === state.error) return;
-  if (bridge && data.mode !== 'bridge') disconnect();
+  if (bridge && data.session !== state.session) disconnect();
   state = data;
   for (const id of ['form','phones','bridge']) $(id).hidden = id !== (data.mode || 'form');
   $('stop').hidden = !data.mode;
   $('progress').textContent = data.error || '';
-  if (data.language) languages(data.language);
+  if (data.language) {
+    document.querySelector('[name=language][value=' + data.language + ']').checked = true;
+    languages(data.language);
+  }
   if (data.mode === 'phones') {
     $('qr').hidden = $('shareLinks').hidden = $('copyEnglish').hidden = !data.guest;
     // With no link to send yet, joining is the only step.
@@ -53,19 +62,23 @@ function present(data) {
     $('own').href = data.own;
     $('copied').textContent = '';
     $('manual').hidden = true;
+    $('manual').value = '';
   } else {
     $('qr').removeAttribute('src');
     $('own').removeAttribute('href');
     $('manual').value = '';
+    $('manual').hidden = true;
+    $('copied').textContent = '';
   }
   if (data.mode === 'bridge') $('stop').textContent = 'Stop and return';
   else $('stop').textContent = 'End session and disable links';
   clearInterval(poll);
   poll = setInterval(() => control('state'), data.pending ? 1000 : 3000);
 }
-async function request(action, mode) {
+async function request(action, mode, session) {
   const response = await fetch('/control', {method:'POST', headers:{'Content-Type':'application/json','X-Call':'local'},
-    body:JSON.stringify({action, mode, language:pick(), links:true})});
+    body:JSON.stringify({action, mode, language:pick(), links:true, session,
+      linksFor: state?.guest ? state.session : undefined})});
   if (!response.ok) throw Error();
   return response.json();
 }
@@ -73,19 +86,15 @@ let busy = false, queued = Promise.resolve();
 // A status check that is in flight must not swallow a button press.
 function control(action, mode) {
   if (action === 'state' && busy) return;
-  return queued = queued.then(() => act(action,mode));
+  const session = state?.session;
+  return queued = queued.then(() => act(action,mode,session));
 }
-async function act(action, mode) {
+async function act(action, mode, session) {
   busy = true;
   if (action === 'start') $('progress').textContent = mode === 'phones' ? 'Opening your call…' : '';
   if (action !== 'state') $('create').disabled = $('desktop').disabled = $('retry').disabled = $('alternate').disabled = true;
   try {
-    // Another tab may have started a room. Avoid replacing its pending URL.
-    if (action === 'start') {
-      const current = await request('state');
-      if (current.mode) return present(current);
-    }
-    present(await request(action,mode));
+    present(await request(action,mode,session));
     if (unreachable) $('progress').textContent = state?.error || '';
     unreachable = false;
   } catch {
@@ -106,9 +115,11 @@ async function copyInvite(role) {
   $('manual').hidden = true;
   try {
     await navigator.clipboard.writeText(invitation);
+    if (invitation !== state?.[role]) return;
     $('copied').textContent = label + ' link copied. ' +
       (role === 'me' ? 'Keep this link for yourself.' : 'Paste it in WhatsApp.');
   } catch {
+    if (invitation !== state?.[role]) return;
     $('manual').hidden = false;
     $('manual').value = invitation;
     $('manual').setAttribute('aria-label',label + ' invitation');
@@ -196,7 +207,9 @@ $('create').onclick = () => control('start','phones');
 $('retry').onclick = () => control('retry');
 $('alternate').onclick = () => control('alternate');
 $('desktop').onclick = () => control('start','bridge');
-if (localStorage.getItem('language') === 'hi') document.querySelector('[value=hi]').checked = true;
+try {
+  if (localStorage.getItem('language') === 'hi') document.querySelector('[value=hi]').checked = true;
+} catch {}
 for (const el of document.querySelectorAll('input[type=radio]')) el.onchange = () => languages(pick());
 languages(pick());
 window.addEventListener('pagehide', () => disconnect());

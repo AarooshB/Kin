@@ -509,6 +509,7 @@ class TestRoom(unittest.IsolatedAsyncioTestCase):
             Room(self.worker, "fr")
 
     async def test_launch_before_phone_link_and_retry(self):
+        await self.c.stop()
         async def control(action):
             async with self.client.post(self.c.admin + "/control", json={
                     "action":action,"mode":"phones","language":"ml","links":True},

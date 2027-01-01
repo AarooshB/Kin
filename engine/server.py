@@ -7,6 +7,7 @@ import io
 import logging
 from logging.handlers import RotatingFileHandler
 import re
+import secrets
 import signal
 import time
 
@@ -183,6 +184,7 @@ class Controller:
         self.connecting = None
         self.started_at = 0
         self.target = None
+        self.session = None
 
     async def stop(self):
         if self.connecting:
@@ -201,6 +203,7 @@ class Controller:
             await self.site.cleanup()
         self.room = self.tunnel = self.site = self.mode = None
         self.target = None
+        self.session = None
 
     async def start(self, mode, language, background=False):
         await self.stop()
@@ -208,6 +211,7 @@ class Controller:
         self.mode = mode
         self.started_at = time.monotonic()
         self.room = Room(self.worker, language)
+        self.session = secrets.token_hex(12)
         if mode == "phones" and not self.local_only:
             self.site, self.target = await listen(self.app(False))
             self.awake = await asyncio.create_subprocess_exec("/usr/bin/caffeinate", "-i")
@@ -275,6 +279,10 @@ class Controller:
                 op = data.get("action")
             except (ValueError, AttributeError):
                 raise web.HTTPBadRequest()
+            # A stale tab must not replace a room or end a newer conversation.
+            # Check inside the lock, including when two tabs start together.
+            if op in ("stop", "retry", "alternate") and data.get("session", self.session) != self.session:
+                op = "state"
             if op == "stop":
                 await self.stop()
                 self.error = None
@@ -282,11 +290,12 @@ class Controller:
                 mode, lang = data.get("mode"), data.get("language")
                 if mode not in ("phones", "bridge") or lang not in ("hi", "ml"):
                     raise web.HTTPBadRequest()
-                try:
-                    await self.start(mode, lang, background=True)
-                except (OSError, TimeoutError, RuntimeError):
-                    await self.stop()
-                    self.error = "Couldn’t open the phone link. Check your internet and try again."
+                if not self.room:
+                    try:
+                        await self.start(mode, lang, background=True)
+                    except (OSError, TimeoutError, RuntimeError):
+                        await self.stop()
+                        self.error = "Couldn’t open the phone link. Check your internet and try again."
             elif op in ("retry","alternate"):
                 if self.mode == "phones" and not self.connecting and not self.room.origin:
                     self.error = None
@@ -296,16 +305,19 @@ class Controller:
                 raise web.HTTPBadRequest()
             state = {"error": self.error, "mode": self.mode, "local": self.local_only}
             if self.room:
-                state.update(language=self.room.language, peers=list(self.room.peers),
+                state.update(session=self.session, language=self.room.language, peers=list(self.room.peers),
                              pending=self.connecting is not None, published=bool(self.room.origin))
                 state["waitingSeconds"] = int(time.monotonic() - self.started_at) if self.connecting else 0
                 state["alternate"] = isinstance(self.tunnel, AlternateTunnel)
+                state["weak"] = [role for role, peer in self.room.peers.items() if peer.pace >= 1]
                 state["sound"] = {
                     role: {"input": "muted" if peer.muted else peer.input_state,
                            "speech": peer.speech_seen, "output": peer.output_state}
                     for role, peer in self.room.peers.items()
                 }
-                if op != "state" or data.get("links"):
+                # The dashboard already has the links for this session. Keep
+                # QR encoding and invitation keys out of routine status polls.
+                if op != "state" or (data.get("links") and data.get("linksFor") != self.session):
                     state["own"] = self.room.link("me", self.admin)
                     if self.room.origin:
                         me = self.room.link("me")
